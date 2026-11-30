@@ -200,7 +200,30 @@ function _hasValidMq(req) {
 function getRequestDesignState(req) {
   const hasMq = _hasValidMq(req);
   if (!hasMq) return 'waiting';
-  if (req.editingRequestedAt) return 'editing';
+  if (req.editingRequestedAt) {
+    // Sanity check: nếu request có notes/comments và note edit-resolved mới hơn editingRequestedAt
+    let resolvedAfterEdit = false;
+    const comments = Array.isArray(req.comments) ? req.comments : (Array.isArray(req.notes) ? req.notes : []);
+    if (comments.length > 0) {
+      const editTs = new Date(req.editingRequestedAt).getTime();
+      for (let i = 0; i < comments.length; i++) {
+        const c = comments[i];
+        const cType = String(c.commentType || c.noteType || c.type || '').toLowerCase();
+        if (cType === 'edit-resolved' || cType === 'edit-done' || String(c.text || c.content || '').includes('đã chỉnh sửa')) {
+          const cTs = new Date(c.createdAt || c.created_at).getTime();
+          if (cTs >= editTs) {
+            resolvedAfterEdit = true;
+            break;
+          }
+        }
+      }
+    }
+    if (resolvedAfterEdit) {
+      req.editingRequestedAt = null;
+      return 'has_mq';
+    }
+    return 'editing';
+  }
   return 'has_mq';
 }
 
@@ -601,7 +624,7 @@ function _renderHkDesktopTableHtml(pageSlice) {
     const date = new Date(req.createdAt);
     const dateStr = date.toLocaleDateString('vi-VN');
     const badge = getCardQuoteBadge(req);
-    const isEditing = !!(req.editingRequestedAt || getRequestDesignState(req) === 'editing');
+    const isEditing = (getRequestDesignState(req) === 'editing');
     const tkName = (req.designCreatedBy || req.designLastEditedBy) ? (req.designCreatedBy || req.designLastEditedBy) : 'Chưa có';
     let preview = '';
     try {
@@ -1021,7 +1044,7 @@ function renderRequestList() {
         const dateStr = date.toLocaleDateString('vi-VN');
         const badge = getCardQuoteBadge(req);
         const tkName = req.designCreatedBy || req.designLastEditedBy || null;
-        const isEditing = !!(req.editingRequestedAt || getRequestDesignState(req) === 'editing');
+        const isEditing = (getRequestDesignState(req) === 'editing');
         const lastUpdated = req.designLastEditedAt ? (() => {
           const d = new Date(req.designLastEditedAt);
           return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: '2-digit' }) + ' ' + d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -1071,7 +1094,7 @@ function renderRequestList() {
     const dateStr = date.toLocaleDateString('vi-VN');
     const badge = getCardQuoteBadge(req);
     const tkName = req.designCreatedBy || req.designLastEditedBy || null;
-    const isEditing = !!(req.editingRequestedAt || getRequestDesignState(req) === 'editing');
+    const isEditing = (getRequestDesignState(req) === 'editing');
     const lastUpdated = req.designLastEditedAt ? (() => {
       const d = new Date(req.designLastEditedAt);
       return d.toLocaleDateString('vi-VN', {day:'2-digit',month:'2-digit',year:'2-digit'}) + ' ' + d.toLocaleTimeString('vi-VN', {hour:'2-digit',minute:'2-digit'});
