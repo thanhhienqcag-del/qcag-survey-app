@@ -5079,9 +5079,9 @@ async function getRequestDetailDirect(idOrTkCode) {
     if (latestDesignTs) row.design_updated_at = latestDesignTs;
 
     let editingRequestedAt = null;
+    let lastResTime = 0;
     if (Array.isArray(noteRows) && noteRows.length > 0) {
         // Tìm mốc giải quyết gần nhất: hoặc note edit-resolved, hoặc thiết kế mới nhất
-        let lastResTime = 0;
         for (let i = 0; i < noteRows.length; i++) {
             const nt = String(noteRows[i].commentType || noteRows[i].note_type || noteRows[i].type || '').toLowerCase();
             if (nt === 'edit-resolved' || nt === 'edit-done') {
