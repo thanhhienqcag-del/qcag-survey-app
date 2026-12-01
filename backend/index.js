@@ -6369,12 +6369,15 @@ app.patch('/api/ks/requests/:id', async (req, res) => {
         } else {
             maybeStr('subStatus', 'sub_status');
             if ('editingRequestedAt' in b || 'editing_requested_at' in b) {
-                const rawEditAt = b.editingRequestedAt || b.editing_requested_at;
-                if (rawEditAt === null || rawEditAt === '') {
+                const rawEditAt = b.editingRequestedAt !== undefined ? b.editingRequestedAt : b.editing_requested_at;
+                if (rawEditAt == null || rawEditAt === '') {
                     fields.push('editing_requested_at = NULL');
                 } else {
-                    fields.push('editing_requested_at = ?');
-                    vals.push(new Date(rawEditAt));
+                    const parsedEditDate = new Date(rawEditAt);
+                    if (!isNaN(parsedEditDate.getTime())) {
+                        fields.push('editing_requested_at = ?');
+                        vals.push(parsedEditDate);
+                    }
                 }
             }
         }
