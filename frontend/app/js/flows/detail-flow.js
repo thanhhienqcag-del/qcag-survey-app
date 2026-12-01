@@ -5002,10 +5002,25 @@ async function submitEditRequest() {
     : -1;
 
   const request = reqIdx !== -1 ? allRequests[reqIdx] : reqTarget;
-  let comments = safeParseComments(
-    (request && request.comments) ? request.comments : '[]',
-    []
-  );
+  const reqTk = request && (request.tkCode || request.tk_code);
+  const cachedFullForComments = (typeof _qcagDesktopFullRequestCache !== 'undefined' && _qcagDesktopFullRequestCache)
+    ? (_qcagDesktopFullRequestCache[backendId] || (reqTk && _qcagDesktopFullRequestCache[reqTk]) || (request && request.id && _qcagDesktopFullRequestCache[request.id]) || null)
+    : null;
+  const bestCommentSource = (() => {
+    const candidates = [
+      typeof currentDetailRequest !== 'undefined' && currentDetailRequest && (currentDetailRequest.__backendId === backendId || (reqTk && (currentDetailRequest.tkCode === reqTk || currentDetailRequest.tk_code === reqTk))) ? currentDetailRequest.comments : null,
+      cachedFullForComments ? cachedFullForComments.comments : null,
+      request ? request.comments : null,
+      reqTarget ? reqTarget.comments : null
+    ];
+    let best = [];
+    for (const raw of candidates) {
+      const parsed = safeParseComments(raw || '[]', []);
+      if (Array.isArray(parsed) && parsed.length > best.length) best = parsed;
+    }
+    return best;
+  })();
+  let comments = bestCommentSource.slice();
 
   const authorRole = (currentSession && currentSession.role) || 'heineken';
   let authorName = (currentSession && (currentSession.saleName || currentSession.name || currentSession.phone)) || '';
@@ -5110,24 +5125,49 @@ async function submitEditRequest() {
     updatedAt: new Date().toISOString()
   };
 
-  const handlePostSuccess = () => {
+  const handlePostSuccess = (serverData) => {
     hideLoadingOverlay();
     showToast('Đã gửi yêu cầu chỉnh sửa');
     if (typeof closeFullMobileQuoteModal === 'function') {
       closeFullMobileQuoteModal();
     }
+    // Prefer server comments if it contains the newly saved edit-request note
+    let finalCommentsArr = comments.slice();
+    try {
+      if (serverData && serverData.comments) {
+        const srvComments = safeParseComments(serverData.comments, []);
+        if (Array.isArray(srvComments) && srvComments.length >= finalCommentsArr.length) {
+          finalCommentsArr = srvComments;
+        }
+      }
+    } catch (_) {}
+    const syncedPatch = Object.assign({}, serverData && typeof serverData === 'object' ? serverData : {}, updated, {
+      comments: JSON.stringify(finalCommentsArr)
+    });
+
+    // Lock optimistic save window to prevent stale lite SSE payload from wiping comments
+    if (typeof window !== 'undefined') {
+      window._qcagLastOptimisticSaveTs = Date.now();
+      window._qcagLastOptimisticSaveId = backendId;
+    }
+
     // Merge changes into existing record
     if (reqIdx !== -1 && typeof allRequests !== 'undefined') {
       delete allRequests[reqIdx]._cachedPendingEdit;
-      Object.assign(allRequests[reqIdx], updated);
+      Object.assign(allRequests[reqIdx], syncedPatch);
     }
-    if (typeof currentDetailRequest !== 'undefined' && currentDetailRequest && currentDetailRequest.__backendId === backendId) {
+    if (typeof currentDetailRequest !== 'undefined' && currentDetailRequest && (currentDetailRequest.__backendId === backendId || (reqTk && (currentDetailRequest.tkCode === reqTk || currentDetailRequest.tk_code === reqTk)))) {
       delete currentDetailRequest._cachedPendingEdit;
-      Object.assign(currentDetailRequest, updated);
+      Object.assign(currentDetailRequest, syncedPatch);
     }
-    if (typeof _qcagDesktopFullRequestCache !== 'undefined' && _qcagDesktopFullRequestCache[backendId]) {
-      delete _qcagDesktopFullRequestCache[backendId]._cachedPendingEdit;
-      Object.assign(_qcagDesktopFullRequestCache[backendId], updated);
+    if (typeof _qcagDesktopFullRequestCache !== 'undefined' && _qcagDesktopFullRequestCache) {
+      const cacheKeys = [backendId, request && request.id, reqTk].filter(Boolean);
+      cacheKeys.forEach(k => {
+        if (_qcagDesktopFullRequestCache[k]) {
+          delete _qcagDesktopFullRequestCache[k]._cachedPendingEdit;
+          Object.assign(_qcagDesktopFullRequestCache[k], syncedPatch);
+        }
+      });
     }
     saveAllRequestsToStorage();
 
@@ -5193,13 +5233,13 @@ async function submitEditRequest() {
   if (window.dataSdk) {
     const result = await window.dataSdk.update(updated);
     if (result.isOk) {
-      handlePostSuccess();
+      handlePostSuccess(result.data || null);
     } else {
       hideLoadingOverlay();
       showToast('Lỗi gửi yêu cầu');
     }
   } else {
-    handlePostSuccess();
+    handlePostSuccess(null);
   }
 }
 
