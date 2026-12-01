@@ -1976,15 +1976,27 @@ async function checkOutletDuplicate() {
       const currentSale = currentSession && currentSession.saleCode ? String(currentSession.saleCode).trim().toLowerCase() : '';
       const recSale = (data.saleCode || rec.sale_code || '').trim().toLowerCase();
       if (recSale && currentSale && recSale !== currentSale) {
+        const resolvedOwnerName = data.saleName || rec.sale_name || rec.saleName || data.saleCode || rec.sale_code || 'Sale khác';
+        const normalizedRec = {
+          ...rec,
+          __backendId: rec.__backendId || rec.backend_id || rec.id || rec.tk_code || rec.tkCode || '',
+          tkCode: rec.tkCode || rec.tk_code || data.tkCode || '',
+          tk_code: rec.tk_code || rec.tkCode || data.tkCode || '',
+          outletCode: rec.outletCode || rec.outlet_code || code,
+          outletName: rec.outletName || rec.outlet_name || data.outletName || '',
+          saleName: resolvedOwnerName,
+          saleCode: data.saleCode || rec.sale_code || '',
+          createdAt: rec.createdAt || rec.created_at || data.createdAt || ''
+        };
         otherOutletState = {
           outletCode: code,
-          matches: [rec],
-          ownerName: data.saleName || rec.sale_name || 'Sale khác',
+          matches: [normalizedRec],
+          ownerName: resolvedOwnerName,
           backendLock: data
         };
         userConfirmedTakeover = false;
         renderOutletCodeStatusBox(data.state, data);
-        showOtherOutletModal([rec]);
+        showOtherOutletModal([normalizedRec]);
         return otherOutletState;
       }
 
@@ -2381,16 +2393,23 @@ function showOtherOutletModal(matches) {
   const nowYear = new Date().getFullYear();
   let otherName = '';
   try {
-    const reqOwner = JSON.parse(matches[0].requester || '{}');
-    otherName = reqOwner.saleName || reqOwner.saleCode || 'người khác';
-  } catch (e) { otherName = 'người khác'; }
+    const firstMatch = matches[0] || {};
+    const reqOwner = typeof firstMatch.requester === 'object' && firstMatch.requester !== null
+      ? firstMatch.requester
+      : JSON.parse(firstMatch.requester || '{}');
+    otherName = reqOwner.saleName || firstMatch.saleName || firstMatch.sale_name || (otherOutletState && otherOutletState.ownerName) || reqOwner.saleCode || firstMatch.saleCode || firstMatch.sale_code || 'Sale khác';
+  } catch (e) {
+    otherName = (matches[0] && (matches[0].saleName || matches[0].sale_name)) || (otherOutletState && otherOutletState.ownerName) || 'Sale khác';
+  }
 
   if (matches.length === 1) {
-    const t = matches[0].createdAt ? new Date(matches[0].createdAt).toLocaleString('vi-VN') : '';
+    const rawCreated = matches[0].createdAt || matches[0].created_at || '';
+    const t = rawCreated ? new Date(rawCreated).toLocaleString('vi-VN') : '';
+    const timeSuffix = t ? ` vào lúc ${t}` : '';
     try {
-      msg.innerHTML = `Outlet đã được tạo yêu cầu bởi <strong>${escapeHtml(otherName)}</strong> vào lúc ${t}.<br>Bạn có chắc giờ bạn sẽ quản lý Outlet này không?`;
+      msg.innerHTML = `Outlet đã được tạo yêu cầu bởi <strong>${escapeHtml(otherName)}</strong>${timeSuffix}.<br>Bạn có chắc giờ bạn sẽ quản lý Outlet này không?`;
     } catch (e) {
-      msg.textContent = `Outlet đã được tạo yêu cầu bởi ${otherName} vào lúc ${t}. Bạn có chắc giờ bạn sẽ quản lý Outlet này không?`;
+      msg.textContent = `Outlet đã được tạo yêu cầu bởi ${otherName}${timeSuffix}. Bạn có chắc giờ bạn sẽ quản lý Outlet này không?`;
     }
   } else {
     try {
@@ -2420,47 +2439,94 @@ async function confirmTakeoverOutlet() {
   const newSaleName = currentSession.saleName || currentSession.saleCode || 'người mới';
   let oldSaleName = '';
   try {
-    const reqOwner = JSON.parse(matches[0].requester || '{}');
-    oldSaleName = reqOwner.saleName || reqOwner.saleCode || 'người cũ';
-  } catch (e) { oldSaleName = 'người cũ'; }
+    const firstMatch = matches[0] || {};
+    const reqOwner = typeof firstMatch.requester === 'object' && firstMatch.requester !== null
+      ? firstMatch.requester
+      : JSON.parse(firstMatch.requester || '{}');
+    oldSaleName = reqOwner.saleName || firstMatch.saleName || firstMatch.sale_name || (otherOutletState && otherOutletState.ownerName) || reqOwner.saleCode || firstMatch.saleCode || firstMatch.sale_code || 'Sale cũ';
+  } catch (e) {
+    oldSaleName = (matches[0] && (matches[0].saleName || matches[0].sale_name)) || (otherOutletState && otherOutletState.ownerName) || 'Sale cũ';
+  }
 
   const autoCommentText = `Quyền quản lý outlet đã được chuyển từ ${oldSaleName} sang ${newSaleName} vào ${nowStr}.`;
+  const transferredReqs = [];
+  let failedCount = 0;
 
   for (const req of matches) {
+    const targetId = req.__backendId || req.backend_id || req.id || req.tk_code || req.tkCode || '';
+    const targetTk = req.tk_code || req.tkCode || '';
+    if (!targetId) {
+      failedCount++;
+      continue;
+    }
+
     let comments = [];
-    try { comments = JSON.parse(req.comments || '[]'); } catch (e) { comments = []; }
+    try { comments = Array.isArray(req.comments) ? req.comments.slice() : JSON.parse(req.comments || '[]'); } catch (e) { comments = []; }
     comments.push({ authorRole: 'system', authorName: 'Hệ thống', text: autoCommentText, createdAt: now });
 
     // CRITICAL: Build MINIMAL PATCH — exclude image fields.
-    // req.statusImages/designImages may hold the list-endpoint placeholder '["..."]'
-    // and must never overwrite real GCS URLs in the database.
+    // Send transferOwnership: true so backend updates requests.requester_id and syncs App 1 quotations.sales_id
     const updated = {
-      __backendId: req.__backendId,
+      __backendId: targetId,
+      tkCode: targetTk,
+      transferOwnership: true,
       requester: JSON.stringify(currentSession),
       comments: JSON.stringify(comments),
       updatedAt: now
     };
 
-    // Merge only changed fields into local store (preserve existing image URLs)
-    const idx = allRequests.findIndex(r => r.__backendId === req.__backendId);
-    if (idx !== -1) Object.assign(allRequests[idx], updated);
-
-    if (window.dataSdk && req.__backendId) {
-      try { await window.dataSdk.update(updated); } catch (e) {}
+    let syncedRow = { ...req, ...updated };
+    if (window.dataSdk) {
+      try {
+        const res = await window.dataSdk.update(updated);
+        if (!res || !res.isOk) {
+          failedCount++;
+          continue;
+        }
+        if (res.data && typeof res.data === 'object') {
+          syncedRow = Object.assign({}, syncedRow, res.data);
+          if (!syncedRow.__backendId) syncedRow.__backendId = syncedRow.backend_id || syncedRow.id || targetId;
+        }
+      } catch (e) {
+        failedCount++;
+        continue;
+      }
     }
+
+    // Upsert transferred request into local allRequests so Sale A can immediately view/edit & see it in list
+    if (typeof allRequests !== 'undefined' && Array.isArray(allRequests)) {
+      const idx = allRequests.findIndex(r => r && (
+        String(r.__backendId || '') === String(syncedRow.__backendId || '') ||
+        (targetTk && (String(r.tkCode || r.tk_code || '') === String(targetTk)))
+      ));
+      if (idx !== -1) {
+        allRequests[idx] = Object.assign({}, allRequests[idx], syncedRow);
+      } else {
+        allRequests.unshift(syncedRow);
+      }
+    }
+    transferredReqs.push(syncedRow);
   }
 
-  if (!window.dataSdk) {
+  if (transferredReqs.length === 0) {
+    showToast('Không thể chuyển quyền quản lý lên máy chủ. Vui lòng thử lại!');
+    return;
+  }
+
+  if (typeof saveAllRequestsToStorage === 'function') {
     saveAllRequestsToStorage();
   }
 
   updateRequestCount();
+  if (typeof updateHomeStats === 'function') {
+    try { updateHomeStats(); } catch (_) {}
+  }
 
   // Mark as confirmed takeover (so we don't re-prompt other-outlet checks)
   userConfirmedTakeover = true;
 
   // Prepare duplicate state as these requests now belong to current user
-  const firstReq = matches[0] || {};
+  const firstReq = transferredReqs[0] || matches[0] || {};
   const lockData = (otherOutletState && otherOutletState.backendLock) || {};
   const currentOutletCode = (firstReq.outletCode || firstReq.outlet_code || (otherOutletState && otherOutletState.outletCode) || '').toString().trim();
 
@@ -2470,7 +2536,7 @@ async function confirmTakeoverOutlet() {
     backendLock: lockData,
     activeRequest: firstReq,
     existingRequest: firstReq,
-    allPending: matches
+    allPending: transferredReqs
   };
 
   // Clear otherOutletState now that takeover is applied
@@ -2483,10 +2549,14 @@ async function confirmTakeoverOutlet() {
   try { renderOutletCodeStatusBox('locked_pending', lockData); } catch (e) {}
 
   // Show the duplicate modal for the (now) owned requests so user can choose to view old request(s) or create a new item
-  try { showDuplicateOutletModal(matches); } catch (e) {}
+  try { showDuplicateOutletModal(transferredReqs); } catch (e) {}
 
-  const n = matches.length;
-  showToast(`Đã chuyển ${n} yêu cầu về quản lý của bạn`);
+  const n = transferredReqs.length;
+  if (failedCount > 0) {
+    showToast(`Đã chuyển ${n} yêu cầu về quản lý của bạn (${failedCount} yêu cầu lỗi)`);
+  } else {
+    showToast(`Đã chuyển ${n} yêu cầu về quản lý của bạn`);
+  }
 }
 
 function cancelTakeoverOutlet() {

@@ -6158,6 +6158,80 @@ async function saveCommentPayloadToNotes(tkCode, rawComments) {
     }
 }
 
+async function resolveOrUpsertSaleUser(queryable, saleInfo, fallbackSeed) {
+    const info = saleInfo && typeof saleInfo === 'object' ? saleInfo : {};
+    const saleCode = toNullableString(info.saleCode || info.sale_code || info.userCode);
+    const salePhoneRaw = toNullableString(info.phone || info.salePhone || info.sale_phone);
+    const salePhone = salePhoneRaw ? salePhoneRaw.replace(/\D/g, '') || salePhoneRaw : null;
+    const saleName = toNullableString(info.saleName || info.sale_name || info.name || info.fullname);
+    const ssName = toNullableString(info.ssName || info.ss_name);
+    const region = toNullableString(info.region || info.saleRegion || info.area);
+    if (!saleCode && !salePhone) return null;
+
+    let requesterId = null;
+    if (saleCode) {
+        const rawCode = String(saleCode).trim();
+        const paddedCode = (rawCode.length === 7) ? ('0' + rawCode) : rawCode;
+        const unpaddedCode = rawCode.replace(/^0+/, '');
+        const [uCodeRows] = await queryable.query(
+            `SELECT id FROM users
+             WHERE sale_code = ? OR sale_code = ? OR sale_code = ?
+                OR username = ? OR username = ? OR username = ?
+                OR id = ? OR id = ('USR_SALE_' || ?) OR id = ('USR_SALE_' || ?)
+             ORDER BY CASE WHEN id LIKE 'USR_SALE_%' THEN 1 ELSE 2 END, created_at DESC
+             LIMIT 1`,
+            [rawCode, paddedCode, unpaddedCode, rawCode, paddedCode, unpaddedCode, rawCode, rawCode, paddedCode]
+        );
+        if (uCodeRows && uCodeRows.length > 0) requesterId = uCodeRows[0].id;
+    }
+
+    if (!requesterId && salePhone) {
+        const [uPhoneRows] = await queryable.query(
+            `SELECT id FROM users
+             WHERE phone = ? OR username = ? OR id = ('USR_PHONE_' || ?)
+             ORDER BY CASE WHEN id LIKE 'USR_SALE_%' THEN 1 WHEN sale_code IS NOT NULL AND sale_code <> '' THEN 2 ELSE 3 END, created_at DESC
+             LIMIT 1`,
+            [salePhone, salePhone, salePhone]
+        );
+        if (uPhoneRows && uPhoneRows.length > 0) requesterId = uPhoneRows[0].id;
+    }
+
+    const now = new Date();
+    if (!requesterId) {
+        requesterId = saleCode ? ('USR_SALE_' + saleCode) : ('USR_PHONE_' + (salePhone || fallbackSeed || Date.now()));
+        const uname = saleCode || salePhone || requesterId;
+        const fname = saleName || uname;
+        const [uRes] = await queryable.query(`
+            INSERT INTO users (id, username, fullname, phone, role, ss_name, region, company, is_internal, can_access_app1, can_access_app2, password_hash, is_active, approved, created_at, updated_at, sale_code)
+            VALUES (?, ?, ?, ?, 'sales', ?, ?, 'HEINEKEN', false, false, true, 'auto_created', true, true, ?, ?, ?)
+            ON CONFLICT (username) DO UPDATE SET
+                fullname = COALESCE(EXCLUDED.fullname, users.fullname),
+                phone = COALESCE(EXCLUDED.phone, users.phone),
+                region = COALESCE(EXCLUDED.region, users.region),
+                sale_code = COALESCE(EXCLUDED.sale_code, users.sale_code),
+                ss_name = COALESCE(NULLIF(EXCLUDED.ss_name, ''), users.ss_name),
+                updated_at = EXCLUDED.updated_at
+            RETURNING id
+        `, [requesterId, uname, fname, salePhone, ssName, region, now, now, saleCode]);
+        if (uRes && uRes.length > 0 && uRes[0].id) requesterId = uRes[0].id;
+    } else {
+        const uSets = [];
+        const uVals = [];
+        if (saleName) { uSets.push("fullname = COALESCE(NULLIF(?, ''), fullname)"); uVals.push(saleName); }
+        if (salePhone) { uSets.push("phone = COALESCE(NULLIF(?, ''), phone)"); uVals.push(salePhone); }
+        if (ssName) { uSets.push("ss_name = COALESCE(NULLIF(?, ''), ss_name)"); uVals.push(ssName); }
+        if (region) { uSets.push("region = COALESCE(NULLIF(?, ''), region)"); uVals.push(region); }
+        if (saleCode) { uSets.push("sale_code = COALESCE(NULLIF(?, ''), sale_code)"); uVals.push(saleCode); }
+        if (uSets.length > 0) {
+            uSets.push('updated_at = NOW()');
+            uVals.push(requesterId);
+            await queryable.query(`UPDATE users SET ${uSets.join(', ')} WHERE id = ?`, uVals).catch(() => {});
+        }
+    }
+
+    return { requesterId, salePhone };
+}
+
 // PATCH /api/ks/requests/:id
 app.patch('/api/ks/requests/:id', async (req, res) => {
     try {
@@ -6412,13 +6486,46 @@ app.patch('/api/ks/requests/:id', async (req, res) => {
             }
         }
 
-        // Cập nhật thông tin SS/SE của Sale nếu có truyền lên trong PATCH
-        if (currentReq.requester_id && ('ssName' in b || 'ss_name' in b || (b.requester && (b.requester.ssName || b.requester.ss_name)))) {
+        // Xử lý chuyển quyền quản lý điểm bán sang Sale mới (Takeover Ownership chuẩn 3NF)
+        let effectiveRequesterId = currentReq.requester_id;
+        const isOwnershipTransfer = Boolean(b.transferOwnership === true || b.takeover === true);
+        if (isOwnershipTransfer && b.requester) {
+            try {
+                const reqObj = typeof b.requester === 'string' ? JSON.parse(b.requester || '{}') : (b.requester || {});
+                const resolvedSale = await resolveOrUpsertSaleUser(pool, reqObj, tkCode);
+                if (resolvedSale && resolvedSale.requesterId) {
+                    effectiveRequesterId = resolvedSale.requesterId;
+                    if (effectiveRequesterId !== currentReq.requester_id) {
+                        fields.push('requester_id = ?');
+                        vals.push(effectiveRequesterId);
+                    }
+                    // Đồng bộ sang báo giá App 1 và design_tasks theo sợi chỉ đỏ tk_code
+                    await pool.query(
+                        `UPDATE quotations SET sales_id = ?, updated_at = NOW()
+                         WHERE (tk_code = ? OR request_tk_code = ?) AND COALESCE(is_deleted, false) = false`,
+                        [effectiveRequesterId, tkCode, tkCode]
+                    ).catch(e => console.warn('[ks/transferOwnership] quotations sync warning:', e && e.message));
+                    if (resolvedSale.salePhone) {
+                        await pool.query(
+                            `UPDATE design_tasks SET sale_phone = ?, updated_at = NOW() WHERE tk_code = ?`,
+                            [resolvedSale.salePhone, tkCode]
+                        ).catch(() => {});
+                    }
+                    wsInvalidate('requests', { action: 'update', tk_code: tkCode, requester_id: effectiveRequesterId });
+                    wsInvalidate('quotations', { action: 'update', tk_code: tkCode, sales_id: effectiveRequesterId });
+                }
+            } catch (trErr) {
+                console.warn('[ks/transferOwnership] warning:', trErr && trErr.message ? trErr.message : trErr);
+            }
+        }
+
+        // Cập nhật thông tin SS/SE của Sale nếu có truyền lên trong PATCH (chỉ ghi lên effectiveRequesterId, không bao giờ ghi đè lên Sale cũ)
+        if (effectiveRequesterId && ('ssName' in b || 'ss_name' in b || (b.requester && (b.requester.ssName || b.requester.ss_name)))) {
             let reqObj = {};
             try { reqObj = typeof b.requester === 'string' ? JSON.parse(b.requester || '{}') : (b.requester || {}); } catch (_) {}
             const patchSsName = toNullableString(b.ssName) || toNullableString(b.ss_name) || toNullableString(reqObj.ssName) || toNullableString(reqObj.ss_name);
             if (patchSsName) {
-                await pool.query('UPDATE users SET ss_name = ?, updated_at = NOW() WHERE id = ?', [patchSsName, currentReq.requester_id]);
+                await pool.query('UPDATE users SET ss_name = ?, updated_at = NOW() WHERE id = ?', [patchSsName, effectiveRequesterId]);
             }
         }
 
