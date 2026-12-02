@@ -312,9 +312,11 @@ function qcagDesktopMergePreserveImageFields(nextReq, prevReq) {
     || Boolean(prevReq.editingRequestedAt || prevReq.editing_requested_at);
 
   const nextStatus = String(nextReq.status || '').toLowerCase().trim();
-  const isNextFinished = ['quoted', 'done', 'completed', 'processed'].includes(nextStatus);
+  const nextSub = String(nextReq.subStatus || nextReq.sub_status || '').toLowerCase().trim();
+  const nextHasPendingEdit = nextSub === 'pending_edit' || nextSub === 'pending-edit' || Boolean(nextReq.editingRequestedAt || nextReq.editing_requested_at) || nextReq.hasEditRequest === true || nextReq.isEditPending === true;
+  const isNextFinished = ['quoted', 'done', 'completed', 'processed'].includes(nextStatus) && !nextHasPendingEdit;
 
-  if (isNextFinished || nextReq._isExplicitStatusConfirm === true || nextReq.hasEditRequest === false || nextReq.isEditPending === false) {
+  if (nextReq._isExplicitStatusConfirm === true || nextReq.hasEditRequest === false || nextReq.isEditPending === false || isNextFinished) {
     // Record đã hoàn tất thiết kế / báo giá hoặc được xác nhận hết pending edit: Dọn sạch các cờ chỉnh sửa
     merged.subStatus = null;
     merged.sub_status = null;
@@ -322,14 +324,17 @@ function qcagDesktopMergePreserveImageFields(nextReq, prevReq) {
     merged.isEditPending = false;
     merged.editingRequestedAt = null;
     merged.editing_requested_at = null;
-  } else if (prevWasPending) {
+  } else if (nextHasPendingEdit || prevWasPending) {
     merged.subStatus = 'pending_edit';
     merged.sub_status = 'pending_edit';
     merged.hasEditRequest = true;
     merged.isEditPending = true;
     merged.status = 'processing';
-    if (prevReq.editingRequestedAt) merged.editingRequestedAt = prevReq.editingRequestedAt;
-    if (prevReq.editing_requested_at) merged.editing_requested_at = prevReq.editing_requested_at;
+    const effEditAt = nextReq.editingRequestedAt || nextReq.editing_requested_at || prevReq.editingRequestedAt || prevReq.editing_requested_at;
+    if (effEditAt) {
+      merged.editingRequestedAt = effEditAt;
+      merged.editing_requested_at = effEditAt;
+    }
   }
 
   const isMergedPendingEdit = typeof qcagDesktopIsPendingEditRequest === 'function'

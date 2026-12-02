@@ -3479,12 +3479,14 @@ const KS_REQUESTS_SELECT_SQL = `
         WHEN (
           (
             COALESCE(r.sub_status, '') IN ('pending_edit', 'pending-edit', 'edit_requested', 'request-edit')
-            OR n_edit.created_at IS NOT NULL
             OR r.editing_requested_at IS NOT NULL
+            OR n_edit.created_at IS NOT NULL
           )
-          AND (n_res.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at))
-          AND (d_lat.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > COALESCE(d_lat.updated_at, d_lat.created_at)))
-          AND COALESCE(r.status, '') NOT IN ('done', 'completed')
+          AND (
+            n_res.created_at IS NULL
+            OR COALESCE(r.editing_requested_at, n_edit.created_at) > n_res.created_at
+            OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at)
+          )
         ) THEN 'processing'::varchar(32)
         WHEN COALESCE(r.status, '') IN ('pending', 'processing') AND q_lat.quote_code IS NOT NULL AND q_lat.quote_code <> '' 
         THEN 'quoted'::varchar(32) 
@@ -3494,12 +3496,14 @@ const KS_REQUESTS_SELECT_SQL = `
         WHEN (
           (
             COALESCE(r.sub_status, '') IN ('pending_edit', 'pending-edit', 'edit_requested', 'request-edit')
-            OR n_edit.created_at IS NOT NULL
             OR r.editing_requested_at IS NOT NULL
+            OR n_edit.created_at IS NOT NULL
           )
-          AND (n_res.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at))
-          AND (d_lat.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > COALESCE(d_lat.updated_at, d_lat.created_at)))
-          AND COALESCE(r.status, '') NOT IN ('done', 'completed')
+          AND (
+            n_res.created_at IS NULL
+            OR COALESCE(r.editing_requested_at, n_edit.created_at) > n_res.created_at
+            OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at)
+          )
         ) THEN COALESCE(NULLIF(r.sub_status, ''), 'pending_edit')::varchar(32)
         WHEN (COALESCE(r.status, '') IN ('done', 'completed', 'quoted', 'processed') OR (q_lat.quote_code IS NOT NULL AND q_lat.quote_code <> ''))
         THEN NULL::varchar(32)
@@ -3544,12 +3548,14 @@ const KS_REQUESTS_SELECT_SQL = `
         WHEN (
           (
             COALESCE(r.sub_status, '') IN ('pending_edit', 'pending-edit', 'edit_requested', 'request-edit')
-            OR n_edit.created_at IS NOT NULL
             OR r.editing_requested_at IS NOT NULL
+            OR n_edit.created_at IS NOT NULL
           )
-          AND (n_res.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at))
-          AND (d_lat.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > COALESCE(d_lat.updated_at, d_lat.created_at)))
-          AND COALESCE(r.status, '') NOT IN ('done', 'completed')
+          AND (
+            n_res.created_at IS NULL
+            OR COALESCE(r.editing_requested_at, n_edit.created_at) > n_res.created_at
+            OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at)
+          )
         ) THEN COALESCE(n_edit_first.created_at, n_edit.created_at, r.editing_requested_at, r.updated_at)
         ELSE NULL::timestamptz
       END AS editing_requested_at,
@@ -3657,7 +3663,6 @@ const KS_REQUESTS_SELECT_SQL = `
       WHERE n.ref_id IN (r.tk_code, r.id, q_lat.quote_code)
         AND n.note_type IN ('edit-request', 'edit_request')
         AND (n_res.created_at IS NULL OR n.created_at > n_res.created_at)
-        AND (d_lat.created_at IS NULL OR n.created_at > COALESCE(d_lat.updated_at, d_lat.created_at))
       ORDER BY n.created_at ASC
       LIMIT 1
     ) n_edit_first ON true
@@ -3727,12 +3732,14 @@ const KS_REQUESTS_LITE_SQL = `
         WHEN (
           (
             COALESCE(r.sub_status, '') IN ('pending_edit', 'pending-edit', 'edit_requested', 'request-edit')
-            OR n_edit.created_at IS NOT NULL
             OR r.editing_requested_at IS NOT NULL
+            OR n_edit.created_at IS NOT NULL
           )
-          AND (n_res.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at))
-          AND (d_lat.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > COALESCE(d_lat.updated_at, d_lat.created_at)))
-          AND COALESCE(r.status, '') NOT IN ('done', 'completed')
+          AND (
+            n_res.created_at IS NULL
+            OR COALESCE(r.editing_requested_at, n_edit.created_at) > n_res.created_at
+            OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at)
+          )
         ) THEN 'processing'::varchar(32)
         WHEN COALESCE(r.status, '') IN ('pending', 'processing') AND q_lat.quote_code IS NOT NULL AND q_lat.quote_code <> '' 
         THEN 'quoted'::varchar(32) 
@@ -3742,12 +3749,14 @@ const KS_REQUESTS_LITE_SQL = `
         WHEN (
           (
             COALESCE(r.sub_status, '') IN ('pending_edit', 'pending-edit', 'edit_requested', 'request-edit')
-            OR n_edit.created_at IS NOT NULL
             OR r.editing_requested_at IS NOT NULL
+            OR n_edit.created_at IS NOT NULL
           )
-          AND (n_res.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at))
-          AND (d_lat.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > COALESCE(d_lat.updated_at, d_lat.created_at)))
-          AND COALESCE(r.status, '') NOT IN ('done', 'completed')
+          AND (
+            n_res.created_at IS NULL
+            OR COALESCE(r.editing_requested_at, n_edit.created_at) > n_res.created_at
+            OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at)
+          )
         ) THEN COALESCE(NULLIF(r.sub_status, ''), 'pending_edit')::varchar(32)
         WHEN (COALESCE(r.status, '') IN ('done', 'completed', 'quoted', 'processed') OR (q_lat.quote_code IS NOT NULL AND q_lat.quote_code <> ''))
         THEN NULL::varchar(32)
@@ -3778,12 +3787,14 @@ const KS_REQUESTS_LITE_SQL = `
         WHEN (
           (
             COALESCE(r.sub_status, '') IN ('pending_edit', 'pending-edit', 'edit_requested', 'request-edit')
-            OR n_edit.created_at IS NOT NULL
             OR r.editing_requested_at IS NOT NULL
+            OR n_edit.created_at IS NOT NULL
           )
-          AND (n_res.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at))
-          AND (d_lat.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > COALESCE(d_lat.updated_at, d_lat.created_at)))
-          AND COALESCE(r.status, '') NOT IN ('done', 'completed')
+          AND (
+            n_res.created_at IS NULL
+            OR COALESCE(r.editing_requested_at, n_edit.created_at) > n_res.created_at
+            OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at)
+          )
         ) THEN COALESCE(n_edit_first.created_at, n_edit.created_at, r.editing_requested_at, r.updated_at)
         ELSE NULL::timestamptz
       END AS editing_requested_at,
@@ -3876,7 +3887,6 @@ const KS_REQUESTS_LITE_SQL = `
       WHERE n.ref_id IN (r.tk_code, r.id, q_lat.quote_code)
         AND n.note_type IN ('edit-request', 'edit_request')
         AND (n_res.created_at IS NULL OR n.created_at > n_res.created_at)
-        AND (d_lat.created_at IS NULL OR n.created_at > COALESCE(d_lat.updated_at, d_lat.created_at))
       ORDER BY n.created_at ASC
       LIMIT 1
     ) n_edit_first ON true
@@ -4743,12 +4753,14 @@ async function getRequestDetailDirect(idOrTkCode) {
               WHEN (
                 (
                   COALESCE(r.sub_status, '') IN ('pending_edit', 'pending-edit', 'edit_requested', 'request-edit')
-                  OR n_edit.created_at IS NOT NULL
                   OR r.editing_requested_at IS NOT NULL
+                  OR n_edit.created_at IS NOT NULL
                 )
-                AND (n_res.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at))
-                AND (d_lat.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > COALESCE(d_lat.updated_at, d_lat.created_at)))
-                AND COALESCE(r.status, '') NOT IN ('done', 'completed')
+                AND (
+                  n_res.created_at IS NULL
+                  OR COALESCE(r.editing_requested_at, n_edit.created_at) > n_res.created_at
+                  OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at)
+                )
               ) THEN 'processing'::varchar(32)
               WHEN COALESCE(r.status, '') IN ('pending', 'processing') AND q_lat.quote_code IS NOT NULL AND q_lat.quote_code <> '' 
               THEN 'quoted'::varchar(32) 
@@ -4758,12 +4770,14 @@ async function getRequestDetailDirect(idOrTkCode) {
               WHEN (
                 (
                   COALESCE(r.sub_status, '') IN ('pending_edit', 'pending-edit', 'edit_requested', 'request-edit')
-                  OR n_edit.created_at IS NOT NULL
                   OR r.editing_requested_at IS NOT NULL
+                  OR n_edit.created_at IS NOT NULL
                 )
-                AND (n_res.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at))
-                AND (d_lat.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > COALESCE(d_lat.updated_at, d_lat.created_at)))
-                AND COALESCE(r.status, '') NOT IN ('done', 'completed')
+                AND (
+                  n_res.created_at IS NULL
+                  OR COALESCE(r.editing_requested_at, n_edit.created_at) > n_res.created_at
+                  OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at)
+                )
               ) THEN COALESCE(NULLIF(r.sub_status, ''), 'pending_edit')::varchar(32)
               WHEN (COALESCE(r.status, '') IN ('done', 'completed', 'quoted', 'processed') OR (q_lat.quote_code IS NOT NULL AND q_lat.quote_code <> ''))
               THEN NULL::varchar(32)
@@ -4773,12 +4787,14 @@ async function getRequestDetailDirect(idOrTkCode) {
               WHEN (
                 (
                   COALESCE(r.sub_status, '') IN ('pending_edit', 'pending-edit', 'edit_requested', 'request-edit')
-                  OR n_edit.created_at IS NOT NULL
                   OR r.editing_requested_at IS NOT NULL
+                  OR n_edit.created_at IS NOT NULL
                 )
-                AND (n_res.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at))
-                AND (d_lat.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > COALESCE(d_lat.updated_at, d_lat.created_at)))
-                AND COALESCE(r.status, '') NOT IN ('done', 'completed')
+                AND (
+                  n_res.created_at IS NULL
+                  OR COALESCE(r.editing_requested_at, n_edit.created_at) > n_res.created_at
+                  OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at)
+                )
               ) THEN COALESCE(NULLIF(r.sub_status, ''), 'pending_edit')::varchar(32)
               WHEN (COALESCE(r.status, '') IN ('done', 'completed', 'quoted', 'processed') OR (q_lat.quote_code IS NOT NULL AND q_lat.quote_code <> ''))
               THEN NULL::varchar(32)
@@ -4788,12 +4804,14 @@ async function getRequestDetailDirect(idOrTkCode) {
               WHEN (
                 (
                   COALESCE(r.sub_status, '') IN ('pending_edit', 'pending-edit', 'edit_requested', 'request-edit')
-                  OR n_edit.created_at IS NOT NULL
                   OR r.editing_requested_at IS NOT NULL
+                  OR n_edit.created_at IS NOT NULL
                 )
-                AND (n_res.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at))
-                AND (d_lat.created_at IS NULL OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > COALESCE(d_lat.updated_at, d_lat.created_at)))
-                AND COALESCE(r.status, '') NOT IN ('done', 'completed')
+                AND (
+                  n_res.created_at IS NULL
+                  OR COALESCE(r.editing_requested_at, n_edit.created_at) > n_res.created_at
+                  OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at)
+                )
               ) THEN COALESCE(n_edit_first.created_at, n_edit.created_at, r.editing_requested_at, r.updated_at)
               ELSE NULL::timestamptz
             END AS editing_requested_at,
@@ -4915,7 +4933,6 @@ async function getRequestDetailDirect(idOrTkCode) {
           WHERE n.ref_id IN (r.tk_code, r.id, q_lat.quote_code)
             AND n.note_type IN ('edit-request', 'edit_request')
             AND (n_res.created_at IS NULL OR n.created_at > n_res.created_at)
-            AND (d_lat.created_at IS NULL OR n.created_at > COALESCE(d_lat.updated_at, d_lat.created_at))
           ORDER BY n.created_at ASC
           LIMIT 1
         ) n_edit_first ON true
@@ -5081,7 +5098,7 @@ async function getRequestDetailDirect(idOrTkCode) {
     let editingRequestedAt = null;
     let lastResTime = 0;
     if (Array.isArray(noteRows) && noteRows.length > 0) {
-        // Tìm mốc giải quyết gần nhất: hoặc note edit-resolved, hoặc thiết kế mới nhất
+        // CHỈ lấy mốc giải quyết từ note edit-resolved / edit-done (tuyệt đối KHÔNG lấy designs.updated_at để tránh tự hoàn thành khi mới upload hình)
         for (let i = 0; i < noteRows.length; i++) {
             const nt = String(noteRows[i].commentType || noteRows[i].note_type || noteRows[i].type || '').toLowerCase();
             if (nt === 'edit-resolved' || nt === 'edit-done') {
@@ -5089,12 +5106,8 @@ async function getRequestDetailDirect(idOrTkCode) {
                 if (t > lastResTime) lastResTime = t;
             }
         }
-        if (latestDesignTs) {
-            const dtTime = new Date(latestDesignTs).getTime();
-            if (dtTime > lastResTime) lastResTime = dtTime;
-        }
 
-        // Lấy tất cả các note yêu cầu sửa phát sinh SAU mốc giải quyết gần nhất
+        // Lấy tất cả các note yêu cầu sửa phát sinh SAU mốc edit-resolved gần nhất
         const editNotesAfterRes = [];
         for (let i = 0; i < noteRows.length; i++) {
             const nt = String(noteRows[i].commentType || noteRows[i].note_type || noteRows[i].type || '').toLowerCase();
@@ -5116,7 +5129,7 @@ async function getRequestDetailDirect(idOrTkCode) {
             editingRequestedAt = editNotesAfterRes[0].createdAt || editNotesAfterRes[0].created_at;
         }
     }
-    // Nếu có mốc giải quyết gần nhất (lastResTime), kiểm tra xem row.editing_requested_at có cũ hơn lastResTime không
+    // Nếu có mốc edit-resolved mới hơn row.editing_requested_at -> clear
     if (row.editing_requested_at && lastResTime > 0) {
         const rowEditTime = new Date(row.editing_requested_at).getTime();
         if (lastResTime >= rowEditTime) {
@@ -5124,25 +5137,19 @@ async function getRequestDetailDirect(idOrTkCode) {
         }
     }
 
-    // Chặn trường hợp đơn đã xong và đã cập nhật thiết kế / báo giá sau mốc yêu cầu sửa
+    // Thống nhất 100% với SQL: CHỈ hết Chờ chỉnh sửa khi có edit-resolved mới hơn (hoặc đã clear editing_requested_at)
     const finalEditAt = editingRequestedAt || row.editing_requested_at;
     if (finalEditAt) {
         const editTime = new Date(finalEditAt).getTime();
-        const designUpdatedTime = latestDesignTs ? new Date(latestDesignTs).getTime() : 0;
-        const isResolvedByDesign = designUpdatedTime >= editTime;
-        const isExplicitDone = ['done', 'completed', 'quoted'].includes(String(row.status || '').toLowerCase());
-
-        if (isResolvedByDesign || (isExplicitDone && lastResTime >= editTime)) {
+        if (lastResTime > 0 && lastResTime >= editTime) {
             row.editing_requested_at = null;
             if (row.sub_status === 'pending_edit' || row.sub_status === 'pending-edit') {
                 row.sub_status = null;
             }
-        } else if (!isResolvedByDesign && (row.sub_status === 'pending_edit' || String(row.status || '').toLowerCase() === 'processing')) {
+        } else {
             row.editing_requested_at = finalEditAt;
             row.status = 'processing';
             row.sub_status = 'pending_edit';
-        } else {
-            row.editing_requested_at = finalEditAt;
         }
     } else {
         row.editing_requested_at = null;
