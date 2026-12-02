@@ -6474,21 +6474,134 @@ app.patch('/api/ks/requests/:id', async (req, res) => {
         }
         maybeStr('oldContentExtra', 'old_content_extra');
 
-        // Handle outletCode change
-        if ('outletCode' in b && b.outletCode && currentReq.outlet_id) {
-            const newCode = toNullableString(b.outletCode);
-            await pool.query('UPDATE outlets SET code = ?, updated_at = NOW() WHERE id = ?', [newCode, currentReq.outlet_id]);
+        // Handle outletCode change & outlet info update (Chuẩn 3NF: merge Master Outlet, không đè mã dùng chung, đồng bộ sang App 1)
+        let effectiveOutletId = currentReq.outlet_id;
+        let mergedIntoExistingMaster = false;
+        const isPlaceholderOutletCodeVal = (c) => !c || /^(new_|temp_|out_new_|out_temp_|new\s*outlet|ch[uư]a\s*c[oó]\s*code|chuacocode|tba|none|unknown)/i.test(String(c).trim());
+
+        if ('outletCode' in b && b.outletCode) {
+            const cleanNewCode = toNullableString(b.outletCode);
+            const curCode = String(currentReq.outlet_code || '').trim();
+            if (cleanNewCode && !isPlaceholderOutletCodeVal(cleanNewCode) && cleanNewCode.toLowerCase() !== curCode.toLowerCase()) {
+                // Lấy GPS/địa chỉ hiện tại của outlet cũ (nếu có) để bảo toàn khi gộp từ OUT_NEW_* sang Master Outlet
+                let sourceOutletInfo = null;
+                if (currentReq.outlet_id) {
+                    const [srcRows] = await pool.query(
+                        `SELECT latitude, longitude, address, phone, name FROM outlets WHERE id = ? LIMIT 1`,
+                        [currentReq.outlet_id]
+                    );
+                    if (srcRows && srcRows.length > 0) sourceOutletInfo = srcRows[0];
+                }
+
+                const targetMasterId = `OUT_${cleanNewCode}`;
+                const [existingOutlets] = await pool.query(
+                    `SELECT id, code, name, address, phone, latitude, longitude FROM outlets WHERE LOWER(code) = LOWER(?) OR id = ? LIMIT 1`,
+                    [cleanNewCode, targetMasterId]
+                );
+
+                const inLat = ('outletLat' in b && b.outletLat && !isNaN(Number(b.outletLat)) && Number(b.outletLat) !== 0)
+                    ? Number(b.outletLat)
+                    : (sourceOutletInfo && sourceOutletInfo.latitude ? Number(sourceOutletInfo.latitude) : null);
+                const inLng = ('outletLng' in b && b.outletLng && !isNaN(Number(b.outletLng)) && Number(b.outletLng) !== 0)
+                    ? Number(b.outletLng)
+                    : (sourceOutletInfo && sourceOutletInfo.longitude ? Number(sourceOutletInfo.longitude) : null);
+
+                if (existingOutlets && existingOutlets.length > 0) {
+                    // Case A: Master Outlet đã tồn tại -> gộp vào Master Outlet (tránh crash UNIQUE outlets_code_key)
+                    effectiveOutletId = existingOutlets[0].id;
+                    mergedIntoExistingMaster = true;
+                    const fallbackAddr = toNullableString(b.address) || (sourceOutletInfo && sourceOutletInfo.address) || null;
+                    const fallbackPhone = toNullableString(b.phone) || (sourceOutletInfo && sourceOutletInfo.phone) || null;
+                    await pool.query(
+                        `UPDATE outlets
+                         SET is_deleted = false,
+                             deleted_at = NULL,
+                             latitude = COALESCE(latitude, ?),
+                             longitude = COALESCE(longitude, ?),
+                             address = COALESCE(NULLIF(address, ''), ?),
+                             phone = COALESCE(NULLIF(phone, ''), ?),
+                             updated_at = NOW()
+                         WHERE id = ?`,
+                        [inLat, inLng, fallbackAddr, fallbackPhone, effectiveOutletId]
+                    );
+                } else {
+                    // Case B: Mã mới chưa tồn tại -> tạo Master Outlet mới OUT_<code> (KHÔNG sửa đè code trên outlet cũ dùng chung)
+                    effectiveOutletId = targetMasterId;
+                    const newName = toNullableString(b.outletName) || (sourceOutletInfo && sourceOutletInfo.name) || cleanNewCode;
+                    const newAddr = toNullableString(b.address) || (sourceOutletInfo && sourceOutletInfo.address) || null;
+                    const newPhone = toNullableString(b.phone) || (sourceOutletInfo && sourceOutletInfo.phone) || null;
+                    await pool.query(
+                        `INSERT INTO outlets (id, code, name, address, phone, latitude, longitude, is_deleted, created_at, updated_at)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, false, NOW(), NOW())
+                         ON CONFLICT (id) DO UPDATE SET
+                             code = EXCLUDED.code,
+                             name = COALESCE(NULLIF(outlets.name, ''), EXCLUDED.name),
+                             address = COALESCE(NULLIF(outlets.address, ''), EXCLUDED.address),
+                             phone = COALESCE(NULLIF(outlets.phone, ''), EXCLUDED.phone),
+                             latitude = COALESCE(outlets.latitude, EXCLUDED.latitude),
+                             longitude = COALESCE(outlets.longitude, EXCLUDED.longitude),
+                             is_deleted = false,
+                             deleted_at = NULL,
+                             updated_at = NOW()`,
+                        [effectiveOutletId, cleanNewCode, newName, newAddr, newPhone, inLat, inLng]
+                    );
+                }
+
+                // Re-link request hiện tại sang effectiveOutletId
+                if (effectiveOutletId !== currentReq.outlet_id) {
+                    fields.push('outlet_id = ?');
+                    vals.push(effectiveOutletId);
+                    fields.push('mq_folder = ?');
+                    vals.push(ksSafeMqFolder(cleanNewCode));
+                }
+
+                // Đồng bộ sang bảng quotations của App 1 theo sợi chỉ đỏ tk_code
+                await pool.query(
+                    `UPDATE quotations SET outlet_id = ?, updated_at = NOW()
+                     WHERE (tk_code = ? OR request_tk_code = ?) AND COALESCE(is_deleted, false) = false`,
+                    [effectiveOutletId, tkCode, tkCode]
+                ).catch(e => console.warn('[ks/outletCode] quotations sync warning:', e && e.message));
+
+                // Ghi audit trail vào outlet_code_aliases (không làm gián đoạn nếu lỗi)
+                try {
+                    const aliasId = `oca_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+                    await pool.query(
+                        `INSERT INTO outlet_code_aliases (id, outlet_id, old_code, new_code, changed_by, changed_at)
+                         VALUES (?, ?, ?, ?, 'USR_ADMINQCAG', NOW())`,
+                        [aliasId, effectiveOutletId, curCode || 'UNKNOWN', cleanNewCode]
+                    );
+                } catch (_) {}
+
+                wsInvalidate('requests', { action: 'update', tk_code: tkCode, outlet_id: effectiveOutletId });
+                wsInvalidate('quotations', { action: 'update', tk_code: tkCode, outlet_id: effectiveOutletId });
+            }
         }
-        if (('outletName' in b || 'address' in b || 'outletLat' in b || 'outletLng' in b || 'phone' in b) && currentReq.outlet_id) {
+
+        if (('outletName' in b || 'address' in b || 'outletLat' in b || 'outletLng' in b || 'phone' in b) && effectiveOutletId) {
             const oFields = [], oVals = [];
-            if ('outletName' in b) { oFields.push('name = ?'); oVals.push(toNullableString(b.outletName)); }
-            if ('address' in b) { oFields.push('address = ?'); oVals.push(toNullableString(b.address)); }
-            if ('outletLat' in b && b.outletLat) { oFields.push('latitude = ?'); oVals.push(Number(b.outletLat) || null); }
-            if ('outletLng' in b && b.outletLng) { oFields.push('longitude = ?'); oVals.push(Number(b.outletLng) || null); }
-            if ('phone' in b) { oFields.push('phone = ?'); oVals.push(toNullableString(b.phone)); }
+            if (mergedIntoExistingMaster) {
+                // Bảo vệ Master Outlet: chỉ cập nhật các trường user thực sự thay đổi so với dữ liệu cũ (hoặc đang trống trên Master)
+                if ('outletName' in b && b.outletName && String(b.outletName).trim() !== String(currentReq.outlet_name || '').trim()) {
+                    oFields.push('name = ?'); oVals.push(toNullableString(b.outletName));
+                }
+                if ('address' in b && b.address && String(b.address).trim() !== String(currentReq.address || '').trim()) {
+                    oFields.push('address = ?'); oVals.push(toNullableString(b.address));
+                }
+                if ('phone' in b && b.phone && String(b.phone).trim() !== String(currentReq.outlet_phone || '').trim()) {
+                    oFields.push('phone = ?'); oVals.push(toNullableString(b.phone));
+                }
+                if ('outletLat' in b && b.outletLat) { oFields.push('latitude = ?'); oVals.push(Number(b.outletLat) || null); }
+                if ('outletLng' in b && b.outletLng) { oFields.push('longitude = ?'); oVals.push(Number(b.outletLng) || null); }
+            } else {
+                if ('outletName' in b) { oFields.push('name = ?'); oVals.push(toNullableString(b.outletName)); }
+                if ('address' in b) { oFields.push('address = ?'); oVals.push(toNullableString(b.address)); }
+                if ('outletLat' in b && b.outletLat) { oFields.push('latitude = ?'); oVals.push(Number(b.outletLat) || null); }
+                if ('outletLng' in b && b.outletLng) { oFields.push('longitude = ?'); oVals.push(Number(b.outletLng) || null); }
+                if ('phone' in b) { oFields.push('phone = ?'); oVals.push(toNullableString(b.phone)); }
+            }
             if (oFields.length > 0) {
                 oFields.push('updated_at = NOW()');
-                oVals.push(currentReq.outlet_id);
+                oVals.push(effectiveOutletId);
                 await pool.query(`UPDATE outlets SET ${oFields.join(', ')} WHERE id = ?`, oVals);
             }
         }
