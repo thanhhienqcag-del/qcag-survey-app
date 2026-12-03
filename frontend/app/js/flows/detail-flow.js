@@ -5092,30 +5092,27 @@ async function submitEditRequest() {
     return;
   }
 
-  // Heineken and QCAG edit-requests must pull request back to processing
+  // Mọi yêu cầu chỉnh sửa (từ Sale Heineken, QCAG, Admin hay Designer) đều kéo yêu cầu về trạng thái Chờ chỉnh sửa
   // TRIỆT ĐỂ: Tuyệt đối KHÔNG xóa designImages: '[]'. Giữ nguyên ảnh MQ cũ để QCAG xem đối chiếu (grayscale ám xám + badge Đang chỉnh sửa)
-  let extraFields = {};
-  if (['heineken', 'qcag'].includes(String(authorRole || '').toLowerCase())) {
-    const existingDesignImgs = (() => {
-      try { return JSON.parse(request.designImages || '[]'); } catch (e) { return []; }
-    })();
-    const nowIso = new Date().toISOString();
-    // Giữ nguyên ngày yêu cầu sửa đầu tiên nếu chuỗi sửa này đang tiếp diễn chưa có thiết kế mới
-    const existingEditDate = request.editingRequestedAt || request.editing_requested_at;
-    const initialEditDate = (existingEditDate && (!Array.isArray(existingDesignImgs) || existingDesignImgs.length === 0))
-      ? existingEditDate
-      : nowIso;
-    extraFields = {
-      editingRequestedAt: initialEditDate,
-      editing_requested_at: initialEditDate,
-      hasEditRequest: true,
-      isEditPending: true,
-      _mqReplacedDuringEdit: false,
-      subStatus: 'pending_edit',
-      sub_status: 'pending_edit',
-      status: 'processing'
-    };
-  }
+  const existingDesignImgs = (() => {
+    try { return JSON.parse(request.designImages || '[]'); } catch (e) { return []; }
+  })();
+  const nowIso = new Date().toISOString();
+  const existingEditDate = request.editingRequestedAt || request.editing_requested_at;
+  const initialEditDate = (existingEditDate && (!Array.isArray(existingDesignImgs) || existingDesignImgs.length === 0))
+    ? existingEditDate
+    : nowIso;
+  const extraFields = {
+    editingRequestedAt: initialEditDate,
+    editing_requested_at: initialEditDate,
+    hasEditRequest: true,
+    isEditPending: true,
+    _mqReplacedDuringEdit: false,
+    _pendingNewMqUrl: null,
+    subStatus: 'pending_edit',
+    sub_status: 'pending_edit',
+    status: 'processing'
+  };
 
   // Build PATCH payload with ONLY the fields that need to change.
   const updated = {

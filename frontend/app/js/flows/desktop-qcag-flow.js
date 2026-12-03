@@ -341,12 +341,19 @@ function qcagDesktopMergePreserveImageFields(nextReq, prevReq) {
     ? qcagDesktopIsPendingEditRequest(merged)
     : Boolean(merged.editingRequestedAt || merged.editing_requested_at || String(merged.subStatus || merged.sub_status || '').toLowerCase() === 'pending_edit');
   if (isMergedPendingEdit) {
-    if (prevReq._mqReplacedDuringEdit === true && _hasNonEmptyList(prevReq.designImages)) {
+    if (nextReq._mqReplacedDuringEdit === false) {
+      // Yêu cầu chỉnh sửa mới được tạo -> BẮT BUỘC reset về trạng thái ảnh gốc xám + tag "Đang chỉnh sửa"
+      merged._mqReplacedDuringEdit = false;
+      merged._pendingNewMqUrl = null;
+    } else if (nextReq._mqReplacedDuringEdit === true && _hasNonEmptyList(nextReq.designImages)) {
+      merged._mqReplacedDuringEdit = true;
+      merged._pendingNewMqUrl = nextReq._pendingNewMqUrl || prevReq._pendingNewMqUrl || null;
+    } else if (prevReq._mqReplacedDuringEdit === true && _hasNonEmptyList(prevReq.designImages)) {
       merged._mqReplacedDuringEdit = true;
       merged._pendingNewMqUrl = prevReq._pendingNewMqUrl || null;
       merged.designImages = prevReq.designImages;
       if (prevReq.designFilename) merged.designFilename = prevReq.designFilename;
-    } else if (!nextReq._mqReplacedDuringEdit) {
+    } else {
       merged._mqReplacedDuringEdit = false;
       merged._pendingNewMqUrl = null;
     }
@@ -588,11 +595,16 @@ async function qcagDesktopGetFullRequest(idOrReq, forceRefresh) {
           } else {
             merged = qcagDesktopMergePreserveImageFields(r.data, merged);
             merged._fullDetailFetched = true;
-          }
-          if (!r.data.editingRequestedAt && !r.data.editing_requested_at && String(r.data.subStatus || r.data.sub_status || '').toLowerCase() !== 'pending_edit') {
-            merged.hasEditRequest = false;
-            merged.isEditPending = false;
-            delete merged._cachedPendingEdit;
+            if (
+              !r.data.editingRequestedAt &&
+              !r.data.editing_requested_at &&
+              String(r.data.subStatus || r.data.sub_status || '').toLowerCase() !== 'pending_edit' &&
+              !qcagDesktopHasHeinekenEditRequest(merged)
+            ) {
+              merged.hasEditRequest = false;
+              merged.isEditPending = false;
+              delete merged._cachedPendingEdit;
+            }
           }
           const idx = allRequests.findIndex(x => x && (
             x.__backendId === id ||
@@ -906,6 +918,10 @@ function qcagDesktopIsPendingEditRequest(req) {
     return true;
   }
   if (s === 'pending-edit' || s === 'edit_requested' || s === 'request-edit') {
+    return true;
+  }
+  // 1b. Nếu đang có bình luận edit-request chưa được edit-resolved giải quyết (trừ khi vừa bấm xác nhận hoàn thành)
+  if (req._isExplicitStatusConfirm !== true && qcagDesktopHasHeinekenEditRequest(req)) {
     return true;
   }
   // 2. Chặn cờ phủ quyết nếu client/server đã xác nhận không còn pending edit
@@ -4091,7 +4107,8 @@ function qcagDesktopRefreshMQInPlace(updatedRequest) {
       const isPendingEdit = qcagDesktopIsPendingEditRequest(updatedRequest);
       const isOldReferencedMq = isPendingEdit && !updatedRequest._mqReplacedDuringEdit;
       const reqStatus = String(updatedRequest.status || '').toLowerCase();
-      const isDone = (reqStatus === 'done' || reqStatus === 'processed' || reqStatus === 'quoted' || reqStatus === 'completed') && !isPendingEdit;
+      const hasQuote = Boolean(updatedRequest.quoteCode || updatedRequest.quote_code || (updatedRequest.bridge && (updatedRequest.bridge.quote_code || updatedRequest.bridge.quoteCode)));
+      const isDone = (reqStatus === 'done' || reqStatus === 'processed' || reqStatus === 'quoted' || reqStatus === 'completed' || hasQuote) && !isPendingEdit;
       const canRemove = !isOldReferencedMq && !isDone;
 
       previewEl.innerHTML = singleMq
@@ -5902,7 +5919,8 @@ async function openQCAGDesktopRequest(id, keepPendingComment, forceRerender) {
         const isPendingEdit = qcagDesktopIsPendingEditRequest(request);
         const isOldReferencedMq = isPendingEdit && !request._mqReplacedDuringEdit;
         const reqStatus = String(request.status || '').toLowerCase();
-        const isDone = (reqStatus === 'done' || reqStatus === 'processed' || reqStatus === 'quoted' || reqStatus === 'completed') && !isPendingEdit;
+        const hasQuoteThumb = Boolean(request.quoteCode || request.quote_code || (request.bridge && (request.bridge.quote_code || request.bridge.quoteCode)));
+        const isDone = (reqStatus === 'done' || reqStatus === 'processed' || reqStatus === 'quoted' || reqStatus === 'completed' || hasQuoteThumb) && !isPendingEdit;
         const canRemove = !isOldReferencedMq && !isDone;
         return `
                         <div class="qcag-thumb-item mq-thumb-editing-wrap">
@@ -6454,11 +6472,21 @@ async function qcagDesktopUploadMQ(input) {
   // ── Luồng MQ thiết kế chuẩn Production (tham khảo G:\10. Code) ──
   const isPendingEdit = qcagDesktopIsPendingEditRequest(currentDetailRequest);
 
-  // 1. Phản hồi tức thì 0ms: Chuyển trạng thái sang 'processing' (hoặc giữ 'done'/'quoted' nếu đã hoàn thành)
-  // và hiển thị preview tại chỗ bằng Base64 đã nén để mở khóa nút "Hoàn thành" ngay 0ms
+  // Bảo toàn ảnh gốc trước khi thay thế draft trong luồng chỉnh sửa để nút X luôn khôi phục đúng ảnh cũ
+  if (isPendingEdit && (!currentDetailRequest._originalDesignImagesBeforeEdit || currentDetailRequest._originalDesignImagesBeforeEdit === '[]' || qcagDesktopIsImagePlaceholder(currentDetailRequest._originalDesignImagesBeforeEdit))) {
+    if (currentDetailRequest.designImages && currentDetailRequest.designImages !== '[]' && !qcagDesktopIsImagePlaceholder(currentDetailRequest.designImages)) {
+      currentDetailRequest._originalDesignImagesBeforeEdit = currentDetailRequest.designImages;
+      currentDetailRequest._originalFilenameBeforeEdit = currentDetailRequest.designFilename || '';
+    }
+  }
+
+  // 1. Phản hồi tức thì 0ms: Chuyển trạng thái sang 'processing' (chỉ giữ done/quoted nếu thẻ thực sự đang done/quoted và KHÔNG phải pending_edit)
+  // Tuyệt đối KHÔNG tự hoàn thành khi đang ở trạng thái processing hoặc đang chờ chỉnh sửa
   const _existingSt = String((currentDetailRequest && currentDetailRequest.status) || '').toLowerCase();
-  const _isAlreadyDone = (_existingSt === 'done' || _existingSt === 'processed' || _existingSt === 'quoted' || _existingSt === 'completed' || Boolean(currentDetailRequest.quoteCode || currentDetailRequest.quote_code)) && !isPendingEdit;
-  const _targetUploadStatus = _isAlreadyDone ? (_existingSt || 'done') : 'processing';
+  const _isAlreadyDone = !isPendingEdit && _existingSt !== 'processing' && _existingSt !== 'new' && (
+    _existingSt === 'done' || _existingSt === 'processed' || _existingSt === 'quoted' || _existingSt === 'completed'
+  );
+  const _targetUploadStatus = _isAlreadyDone ? _existingSt : 'processing';
 
   currentDetailRequest.status = _targetUploadStatus;
   currentDetailRequest.designImages = JSON.stringify([dataUrl]);
@@ -7026,13 +7054,22 @@ async function qcagDesktopRemoveDesignImage(index) {
 
   const isPendingEdit = qcagDesktopIsPendingEditRequest(currentDetailRequest);
   if (isPendingEdit) {
+    if (!currentDetailRequest._mqReplacedDuringEdit) {
+      showToast('Ảnh cũ đang chờ chỉnh sửa không thể xóa — hãy upload ảnh MQ mới để thay thế');
+      return;
+    }
     // Luồng chỉnh sửa: Hủy ảnh mới draft, trả lại trạng thái ảnh cũ xám xịt có tag chờ chỉnh sửa
     const oldImgs = currentDetailRequest._originalDesignImagesBeforeEdit ||
       (_qcagDesktopOpenRequestSnapshot && _qcagDesktopOpenRequestSnapshot.designImages) ||
-      '[]';
+      '';
     const oldFilename = currentDetailRequest._originalFilenameBeforeEdit ||
       (_qcagDesktopOpenRequestSnapshot && _qcagDesktopOpenRequestSnapshot.designFilename) ||
       '';
+    const hasValidOld = oldImgs && oldImgs !== '[]' && !qcagDesktopIsImagePlaceholder(oldImgs);
+    if (!hasValidOld) {
+      showToast('Không tìm thấy ảnh cũ để khôi phục');
+      return;
+    }
 
     currentDetailRequest.designImages = oldImgs;
     currentDetailRequest.designFilename = oldFilename;
