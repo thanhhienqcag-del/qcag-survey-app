@@ -374,11 +374,14 @@
     return (b ? b : '') + path;
   }
 
+  var _ksCacheSchemaVersion = '2026-12-03-v2';
+
   function _saveCache() {
     // 1. Primary storage: IndexedDB (supports 10,000+ items without 5MB quota cap)
     try {
       if (typeof window !== 'undefined' && window.ksIdb && window.ksIdb.isSupported()) {
         window.ksIdb.setAll(_store);
+        window.ksIdb.setMeta('cacheSchemaVersion', _ksCacheSchemaVersion);
         if (_lastEtag) window.ksIdb.setMeta('etag', _lastEtag);
         var syncIso = _lastSyncIso || _latestStoreTimestampIso();
         if (syncIso) window.ksIdb.setMeta('lastSync', syncIso);
@@ -390,6 +393,7 @@
     // 2. Metadata fallback in localStorage
     try {
       if (typeof localStorage === 'undefined') return;
+      localStorage.setItem('ks_cache_schema_version', _ksCacheSchemaVersion);
       var syncIso = _lastSyncIso || _latestStoreTimestampIso();
       if (syncIso) localStorage.setItem(_cacheSyncKey, syncIso);
     } catch (_) {}
@@ -399,6 +403,23 @@
     // 1. Try loading full catalog from IndexedDB
     try {
       if (typeof window !== 'undefined' && window.ksIdb && window.ksIdb.isSupported()) {
+        var savedSchemaVer = await window.ksIdb.getMeta('cacheSchemaVersion');
+        if (savedSchemaVer !== _ksCacheSchemaVersion) {
+          console.log('[dataSdk] Cache schema upgraded (' + (savedSchemaVer || 'legacy') + ' -> ' + _ksCacheSchemaVersion + '). Clearing stale IndexedDB for clean full sync...');
+          if (typeof window.ksIdb.clearAll === 'function') {
+            await window.ksIdb.clearAll();
+          }
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.removeItem(_cacheStoreKey);
+              localStorage.removeItem(_cacheSyncKey);
+            }
+          } catch (_) {}
+          _store = [];
+          _lastEtag = null;
+          _lastSyncIso = '';
+          return;
+        }
         var rows = await window.ksIdb.getAll();
         if (Array.isArray(rows) && rows.length > 0) {
           // Filter out any stale deleted/cancelled requests immediately upon cache load
