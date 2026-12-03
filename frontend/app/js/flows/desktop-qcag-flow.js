@@ -10017,21 +10017,22 @@ async function _qcagDVHCLoadData() {
       // Track old provinces for this province group
       for (const ow of oldWards) pEntry.oldProvinces.add(ow.provinceName);
 
-      // Build old ward labels with optional disambiguation
-      const nameCounts = {};
-      for (const ow of oldWards) nameCounts[ow.wardName] = (nameCounts[ow.wardName] || 0) + 1;
-      const nameDistCounts = {};
+      // Build unique old origins (Quận/Huyện cũ, Tỉnh/Thành cũ)
+      const originSet = new Set();
       for (const ow of oldWards) {
-        const k = ow.wardName + '|' + ow.districtName;
-        nameDistCounts[k] = (nameDistCounts[k] || 0) + 1;
+        const parts = [ow.districtName, ow.provinceName].filter(Boolean);
+        if (parts.length > 0) originSet.add(parts.join(', '));
       }
+      const oldOrigins = [...originSet];
+      const hasMultiOrigins = oldOrigins.length > 1;
+
+      // Build old ward labels (ghi rõ huyện/tỉnh cũ từng xã nếu sáp nhập từ nhiều huyện/tỉnh khác nhau)
       const oldWardLabels = oldWards.length === 0
         ? ['(không có thông tin)']
         : oldWards.map(ow => {
-          if (nameCounts[ow.wardName] > 1) {
-            const k = ow.wardName + '|' + ow.districtName;
-            if (nameDistCounts[k] > 1) return `${ow.wardName} - ${ow.provinceName}`;
-            return `${ow.wardName} - ${ow.districtName}`;
+          if (hasMultiOrigins) {
+            const origin = [ow.districtName, ow.provinceName].filter(Boolean).join(', ');
+            return origin ? `${ow.wardName} (${origin})` : ow.wardName;
           }
           return ow.wardName;
         });
@@ -10044,7 +10045,7 @@ async function _qcagDVHCLoadData() {
         ...oldWards.map(ow => ow.provinceName.toLowerCase()),
       ].join(' ');
 
-      pEntry.wards.push({ newWardName: newInfo.wardName, oldWardLabels, wardSearchable });
+      pEntry.wards.push({ newWardName: newInfo.wardName, oldOrigins, oldWardLabels, wardSearchable });
     }
 
     // Flatten to sorted array
@@ -10108,8 +10109,14 @@ function _qcagDVHCDoSearch(q) {
     const wardHtml = wardsToShow.map(w => {
       const newWardHL = _dvhcHighlight(w.newWardName, q);
       const oldLabelsHL = w.oldWardLabels.map(l => _dvhcHighlight(l, q)).join(', ');
+      const originBadgesHtml = Array.isArray(w.oldOrigins) && w.oldOrigins.length > 0
+        ? w.oldOrigins.map(orig => `<span class="qcag-dvhc-ward-origin">${_dvhcHighlight(orig, q)}</span>`).join('')
+        : '';
       return `<div class="qcag-dvhc-ward-item">
-        <span class="qcag-dvhc-ward-name">• ${newWardHL}</span>
+        <div class="qcag-dvhc-ward-head">
+          <span class="qcag-dvhc-ward-name">• ${newWardHL}</span>
+          ${originBadgesHtml}
+        </div>
         <span class="qcag-dvhc-ward-sources">Sáp nhập từ: ${oldLabelsHL}</span>
       </div>`;
     }).join('');
