@@ -3606,7 +3606,6 @@ async function uploadDesign(input) {
     designImages: JSON.stringify([finalUrl]),
     designFilename: file.name,
     designUpdatedAt: new Date().toISOString(),
-    editingRequestedAt: null,
     updatedAt: new Date().toISOString()
   };
   if (window.dataSdk) {
@@ -3657,7 +3656,7 @@ async function uploadDesign(input) {
   } else {
     const idx = allRequests.findIndex(r => r.__backendId === currentDetailRequest.__backendId);
     if (idx !== -1) {
-      allRequests[idx] = { ...allRequests[idx], designImages: JSON.stringify(currentImgs), designUpdatedAt: new Date().toISOString(), editingRequestedAt: null };
+      allRequests[idx] = { ...allRequests[idx], designImages: JSON.stringify(currentImgs), designUpdatedAt: new Date().toISOString() };
       currentDetailRequest = allRequests[idx];
       saveAllRequestsToStorage();
       hideLoadingOverlay();

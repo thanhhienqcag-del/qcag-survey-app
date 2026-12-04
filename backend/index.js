@@ -6076,6 +6076,9 @@ async function saveCommentPayloadToNotes(tkCode, rawComments) {
                 if (existingById && existingById.length > 0) continue;
             }
 
+            const noteCreatedAt = (item.createdAt || item.created_at) ? new Date(item.createdAt || item.created_at) : new Date();
+            let lastEditReqTimeForGuard = null;
+
             // 2. Chống duplicate thông minh:
             if (isEditResolved) {
                 // Với edit-resolved: Kiểm tra xem sau yêu cầu sửa (edit-request) gần nhất, đã có note edit-resolved nào chưa?
@@ -6086,8 +6089,15 @@ async function saveCommentPayloadToNotes(tkCode, rawComments) {
                     [tkCode]
                 );
                 const lastEditReqTime = (lastEditReqRows && lastEditReqRows.length > 0) ? lastEditReqRows[0].created_at : null;
+                lastEditReqTimeForGuard = lastEditReqTime;
 
                 if (lastEditReqTime) {
+                    // CHẶN TRIỆT ĐỂ: Nếu tin edit-resolved này có thời gian CŨ HƠN yêu cầu chỉnh sửa gần nhất (tin lịch sử vòng sửa trước) -> BỎ QUA HOÀN TOÀN!
+                    const lastReqMs = new Date(lastEditReqTime).getTime();
+                    const noteMs = noteCreatedAt.getTime();
+                    if (!isNaN(lastReqMs) && !isNaN(noteMs) && noteMs < lastReqMs) {
+                        continue;
+                    }
                     // Nếu sau yêu cầu sửa gần nhất ĐÃ CÓ note edit-resolved -> Đã giải quyết rồi, không insert trùng
                     const [existingAfterEdit] = await pool.query(
                         `SELECT id FROM notes 
@@ -6118,15 +6128,14 @@ async function saveCommentPayloadToNotes(tkCode, rawComments) {
             }
 
             const noteId = (item.id && String(item.id).startsWith('nt_')) ? item.id : `nt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-            const noteCreatedAt = (item.createdAt || item.created_at) ? new Date(item.createdAt || item.created_at) : new Date();
 
             await pool.query(`
                 INSERT INTO notes (id, ref_type, ref_id, note_type, content, author_name, image_url, created_at)
                 VALUES (?, 'request', ?, ?, ?, ?, ?, ?)
             `, [noteId, tkCode, isEditResolved ? 'edit-resolved' : cType, cText, cAuthor, cImg, noteCreatedAt]);
 
-            // Nếu là giải quyết yêu cầu sửa, ghi thêm note edit-resolved cho quotation liên quan nếu có và clear flag editing ở requests
-            if (isEditResolved) {
+            // Nếu là giải quyết yêu cầu sửa HỢP LỆ (mới hơn hoặc bằng edit-request gần nhất), mới clear flag editing ở requests
+            if (isEditResolved && (!lastEditReqTimeForGuard || noteCreatedAt.getTime() >= new Date(lastEditReqTimeForGuard).getTime())) {
                 try {
                     await pool.query(`
                         UPDATE requests 
