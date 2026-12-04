@@ -6116,6 +6116,17 @@ async function saveCommentPayloadToNotes(tkCode, rawComments) {
                     );
                     if (recentResolved && recentResolved.length > 0) continue;
                 }
+            } else if (cType === 'edit-request' || cType === 'edit_request') {
+                // Chống trùng lặp yêu cầu sửa (kể cả khi lệch chuẩn dấu tiếng Việt óa/oá, úy/uý giữa POST /notes và PATCH)
+                const [existingEditRecent] = await pool.query(
+                    `SELECT id FROM notes
+                     WHERE ref_type = 'request' AND ref_id = ?
+                       AND note_type IN ('edit-request', 'edit_request')
+                       AND created_at >= NOW() - INTERVAL '15 seconds'
+                     LIMIT 1`,
+                    [tkCode]
+                );
+                if (existingEditRecent && existingEditRecent.length > 0) continue;
             } else {
                 // Với các note trao đổi thông thường: Chống spam double click trong vòng 10 giây
                 const [existingRecent] = await pool.query(

@@ -5071,15 +5071,22 @@ async function submitEditRequest() {
   comments.push(comment);
 
   // 1. Gửi ghi chú nguyên tử tới 3NF notes API (Zero Race-Condition)
+  let noteSavedViaApi = false;
   if (backendId) {
     try {
-      await _sendNoteToBackend(backendId, {
+      const noteRes = await _sendNoteToBackend(backendId, {
         text: finalText,
         authorName: authorName,
         authorRole: authorRole,
         noteType: 'edit-request',
         images: uploadedImgs
       });
+      if (noteRes && noteRes.ok) {
+        noteSavedViaApi = true;
+        if (noteRes.data && noteRes.data.id) {
+          comment.id = noteRes.data.id;
+        }
+      }
     } catch (_) { }
   }
 
@@ -5114,9 +5121,10 @@ async function submitEditRequest() {
   };
 
   // Build PATCH payload with ONLY the fields that need to change.
+  // Nếu note đã được lưu nguyên tử qua POST /notes, không gửi kèm comments trong PATCH để triệt tiêu 100% lỗi lưu trùng 2 tin nhắn
   const updated = {
     __backendId: request.__backendId,
-    comments: JSON.stringify(comments),
+    ...(noteSavedViaApi ? {} : { comments: JSON.stringify(comments) }),
     ...extraFields,
     updatedAt: new Date().toISOString()
   };
