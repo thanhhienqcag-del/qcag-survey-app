@@ -93,14 +93,14 @@ function loginBack(showId, hideId) {
 
 function loginHK1Next() {
   const phone = document.getElementById('hkPhone').value.trim();
-  const saleCode = document.getElementById('hkSaleCode').value.trim();
+  let saleCode = document.getElementById('hkSaleCode').value.trim();
   const saleName = document.getElementById('hkSaleName').value.trim();
   if (!phone || !saleCode || !saleName) { showToast('Vui lòng điền đầy đủ thông tin'); return; }
   // Cho phép mã nhân viên 7 hoặc 8 chữ số (chuẩn hóa 7 số sang 8 số với tiền tố 0)
   const cleanDigits = saleCode.replace(/\D/g, '');
   if (cleanDigits.length !== 7 && cleanDigits.length !== 8) { showToast('Mã nhân viên phải gồm 7 hoặc 8 chữ số'); return; }
   if (cleanDigits.length === 7) saleCode = '0' + cleanDigits;
-  localStorage.setItem(HK_PROFILE_KEY, JSON.stringify({ phone, saleCode, saleName }));
+  try { localStorage.setItem(HK_PROFILE_KEY, JSON.stringify({ phone, saleCode, saleName })); } catch (_) {}
   loginShowStep('loginStepHK2');
   loginPrefillHK2();
 }
@@ -201,10 +201,6 @@ function normalizeRegionToken(reg) {
 
 async function updateSSSuggestions(rawRegion) {
   const normReg = normalizeRegionToken(rawRegion);
-  const dataList = document.getElementById('hkSSDataList');
-  const countEl = document.getElementById('hkSSCount');
-  const badgeEl = document.getElementById('hkSSBadge');
-  const ssInput = document.getElementById('hkSSName');
 
   let list = (_DEFAULT_SUPERVISORS[normReg] || []).slice();
 
@@ -214,37 +210,12 @@ async function updateSSSuggestions(rawRegion) {
     if (res.ok) {
       const json = await res.json();
       if (json && json.ok && Array.isArray(json.data) && json.data.length > 0) {
-        list = json.data.map(d => d.name);
+        list = json.data.map(d => d && d.name).filter(Boolean);
       }
     }
   } catch (_) {}
 
   _currentSupervisorsList = list;
-
-  if (dataList) {
-    dataList.innerHTML = list.map(name => `<option value="${name}">${name}</option>`).join('');
-  }
-  if (countEl) {
-    countEl.textContent = list.length > 0 ? `${list.length} SS khu vực ${normReg}` : '';
-  }
-
-  // Update badge if input already has value
-  if (ssInput && badgeEl) {
-    const curVal = normalizeSSTitleCase(ssInput.value);
-    if (curVal) {
-      const isKnown = list.some(s => s.toLowerCase() === curVal.toLowerCase());
-      badgeEl.classList.remove('hidden');
-      if (isKnown) {
-        badgeEl.textContent = 'Chuẩn hệ thống';
-        badgeEl.className = 'text-[11px] font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full';
-      } else {
-        badgeEl.textContent = '✨ SS mới';
-        badgeEl.className = 'text-[11px] font-medium text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full';
-      }
-    } else {
-      badgeEl.classList.add('hidden');
-    }
-  }
 }
 
 function normalizeSSLookup(str) {
@@ -256,7 +227,7 @@ function normalizeSSLookup(str) {
   }
 }
 
-function openSSDropdown(inputId = 'hkSSName') {
+function openSSDropdown(inputId = 'hkSSName', isTyping = false) {
   const isAccount = (inputId === 'accountSSName');
   const inputEl = document.getElementById(inputId);
   const dropdownEl = document.getElementById(isAccount ? 'accountSSDropdown' : 'hkSSDropdown');
@@ -265,14 +236,41 @@ function openSSDropdown(inputId = 'hkSSName') {
 
   const currentVal = (inputEl.value || '').trim();
   const normQuery = normalizeSSLookup(currentVal);
-  const list = _currentSupervisorsList || [];
+  const list = Array.isArray(_currentSupervisorsList) ? _currentSupervisorsList.filter(Boolean) : [];
+  const rawRegion = isAccount
+    ? ((document.getElementById('accountRegion') && document.getElementById('accountRegion').value) || (typeof currentSession !== 'undefined' && currentSession && currentSession.region) || '')
+    : (_loginSelectedRegion || '');
+  const regCode = normalizeRegionToken(rawRegion);
 
-  let matches = list;
-  if (normQuery) {
+  const isExactSelected = Boolean(normQuery && list.some(s => normalizeSSLookup(s) === normQuery));
+
+  // Tự động lọc & sort theo ký tự đã gõ (ưu tiên khớp đầu tên -> khớp đầu từ -> vị trí xuất hiện -> A-Z)
+  let matches = list.slice();
+  if (normQuery && (isTyping || !isExactSelected)) {
     const filtered = list.filter(name => normalizeSSLookup(name).includes(normQuery));
     if (filtered.length > 0) {
-      matches = filtered;
+      const scoreMatch = (name) => {
+        const n = normalizeSSLookup(name);
+        if (n === normQuery) return 0;
+        if (n.startsWith(normQuery)) return 1;
+        const words = n.split(/\s+/);
+        if (words.some(w => w.startsWith(normQuery))) return 2;
+        return 3 + Math.max(0, n.indexOf(normQuery));
+      };
+      matches = filtered.sort((a, b) => {
+        const diff = scoreMatch(a) - scoreMatch(b);
+        return diff !== 0 ? diff : a.localeCompare(b, 'vi');
+      });
+    } else {
+      matches = [];
     }
+  } else {
+    matches.sort((a, b) => {
+      const aSel = normalizeSSLookup(a) === normQuery ? 0 : 1;
+      const bSel = normalizeSSLookup(b) === normQuery ? 0 : 1;
+      if (aSel !== bSel) return aSel - bSel;
+      return a.localeCompare(b, 'vi');
+    });
   }
 
   const safeEscape = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -282,39 +280,32 @@ function openSSDropdown(inputId = 'hkSSName') {
     matches.forEach(name => {
       const isSelected = (normalizeSSLookup(name) === normQuery);
       html += `
-        <div class="ss-dropdown-item px-3.5 py-2.5 flex items-center justify-between cursor-pointer transition-colors ${isSelected ? 'bg-emerald-50 text-emerald-800 font-semibold' : 'hover:bg-emerald-50/70 text-gray-800'}" data-name="${safeEscape(name)}">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${isSelected ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-600'}">
-              ${safeEscape(name.charAt(0).toUpperCase())}
-            </span>
-            <span class="text-sm truncate">${safeEscape(name)}</span>
-          </div>
-          <span class="text-[11px] font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">Chuẩn</span>
+        <div class="ss-dropdown-item${isSelected ? ' is-selected' : ''}" data-name="${safeEscape(name)}">
+          <span class="ss-item-name">${safeEscape(name)}</span>
+          ${regCode ? `<span class="ss-item-region">${safeEscape(regCode)}</span>` : ''}
         </div>
       `;
     });
   }
 
-  // Nếu người dùng nhập tên mới không có trong danh sách, gợi ý thêm người mới
-  if (currentVal && !list.some(s => normalizeSSLookup(s) === normQuery)) {
+  // Nếu người dùng nhập tên mới chưa có trong danh sách
+  if (currentVal && !isExactSelected) {
     const titleCased = normalizeSSTitleCase(currentVal);
     html += `
-      <div class="ss-dropdown-item px-3.5 py-2.5 flex items-center justify-between cursor-pointer hover:bg-amber-50 text-amber-900 border-t border-amber-100/60 bg-amber-50/30" data-name="${safeEscape(titleCased)}">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold bg-amber-500 text-white">+</span>
-          <span class="text-sm font-medium truncate">Thêm mới: "${safeEscape(titleCased)}"</span>
-        </div>
-        <span class="text-[11px] font-medium text-amber-700 bg-amber-100/70 px-2 py-0.5 rounded-full">✨ Mới</span>
+      <div class="ss-dropdown-item is-new" data-name="${safeEscape(titleCased)}">
+        <span class="ss-item-name">Thêm mới: ${safeEscape(titleCased)}</span>
+        ${regCode ? `<span class="ss-item-region">${safeEscape(regCode)}</span>` : ''}
       </div>
     `;
   }
 
   if (!html) {
-    html = `<div class="px-3.5 py-3 text-center text-xs text-gray-400">Chưa có danh sách SS cho khu vực này</div>`;
+    html = `<div class="ss-dropdown-empty">Chưa có danh sách SS cho khu vực này</div>`;
   }
 
   dropdownEl.innerHTML = html;
   dropdownEl.classList.remove('hidden');
+  inputEl.classList.add('ss-input-open');
   if (arrowEl) arrowEl.classList.add('rotate-180');
 
   dropdownEl.querySelectorAll('.ss-dropdown-item').forEach(item => {
@@ -326,7 +317,6 @@ function openSSDropdown(inputId = 'hkSSName') {
       const pickedName = item.getAttribute('data-name');
       if (pickedName) {
         inputEl.value = pickedName;
-        inputEl.dispatchEvent(new Event('input', { bubbles: true }));
       }
       closeSSDropdown(inputId);
     });
@@ -335,9 +325,11 @@ function openSSDropdown(inputId = 'hkSSName') {
 
 function closeSSDropdown(inputId = 'hkSSName') {
   const isAccount = (inputId === 'accountSSName');
+  const inputEl = document.getElementById(inputId);
   const dropdownEl = document.getElementById(isAccount ? 'accountSSDropdown' : 'hkSSDropdown');
   const arrowEl = document.getElementById(isAccount ? 'accountSSArrow' : 'hkSSArrow');
   if (dropdownEl) dropdownEl.classList.add('hidden');
+  if (inputEl) inputEl.classList.remove('ss-input-open');
   if (arrowEl) arrowEl.classList.remove('rotate-180');
 }
 
@@ -370,23 +362,7 @@ if (typeof document !== 'undefined') {
       }
 
       el.addEventListener('input', () => {
-        openSSDropdown(id);
-        const badgeEl = document.getElementById('hkSSBadge');
-        if (!badgeEl) return;
-        const v = normalizeSSTitleCase(el.value);
-        if (!v) {
-          badgeEl.classList.add('hidden');
-          return;
-        }
-        badgeEl.classList.remove('hidden');
-        const isKnown = _currentSupervisorsList.some(s => s.toLowerCase() === v.toLowerCase());
-        if (isKnown) {
-          badgeEl.textContent = 'Chuẩn hệ thống';
-          badgeEl.className = 'text-[11px] font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full';
-        } else {
-          badgeEl.textContent = '✨ SS mới';
-          badgeEl.className = 'text-[11px] font-medium text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full';
-        }
+        openSSDropdown(id, true);
       });
 
       el.addEventListener('blur', () => {
@@ -446,6 +422,12 @@ function loginHK2Submit() {
     return;
   }
 
+  // Fallback đọc lại trạng thái từ DOM nếu biến JS chưa kịp đồng bộ
+  if (!_loginSelectedSaleType) {
+    if (document.getElementById('btnSaleTypeDSM')?.classList.contains('selected')) _loginSelectedSaleType = 'dsm_sr';
+    else if (document.getElementById('btnSaleTypeTBA')?.classList.contains('selected')) _loginSelectedSaleType = 'tba';
+    else if (document.getElementById('btnSaleTypeNPP')?.classList.contains('selected')) _loginSelectedSaleType = 'npp';
+  }
   if (!_loginSelectedSaleType) {
     showToast('Vui lòng chọn loại hình Sale');
     return;
@@ -454,6 +436,10 @@ function loginHK2Submit() {
   const saleType = _loginSelectedSaleType;
 
   if (saleType === 'dsm_sr') {
+    if (!_loginSelectedRegion) {
+      const selRegBtn = document.querySelector('#regionGrid .region-btn.selected');
+      if (selRegBtn) _loginSelectedRegion = selRegBtn.textContent.replace(/\s+/g, ' ').trim();
+    }
     if (!_loginSelectedRegion) { showToast('Vui lòng chọn khu vực'); return; }
     const rawSS = (document.getElementById('hkSSName') && document.getElementById('hkSSName').value.trim()) || '';
     if (!rawSS) { showToast('Vui lòng điền tên SS/SE'); return; }
@@ -462,7 +448,8 @@ function loginHK2Submit() {
 
     // Check if new SS, register asynchronously in supervisors catalog
     const normReg = normalizeRegionToken(_loginSelectedRegion);
-    const isKnown = _currentSupervisorsList.some(s => s.toLowerCase() === ssName.toLowerCase());
+    const supList = Array.isArray(_currentSupervisorsList) ? _currentSupervisorsList : [];
+    const isKnown = supList.some(s => s && String(s).toLowerCase() === ssName.toLowerCase());
     if (!isKnown && ssName) {
       try {
         const base = (window.dataSdk && window.dataSdk.getBase && window.dataSdk.getBase()) || '';
@@ -538,10 +525,11 @@ function loginHK2Submit() {
 
   _justLoggedIn = true;
   try { sessionStorage.removeItem('ks_logged_out'); } catch (_) {}
-  localStorage.setItem(SESSION_KEY, JSON.stringify(currentSession));
-  if (typeof window.updateAppTitle === 'function') window.updateAppTitle('heineken');
+  try { localStorage.setItem(SESSION_KEY, JSON.stringify(currentSession)); } catch (e) { console.warn('[login/save-session]', e); }
+  try { if (typeof window.updateAppTitle === 'function') window.updateAppTitle('heineken'); } catch (_) {}
   launchApp();
 }
+window.loginHK2Submit = loginHK2Submit;
 
 function loginQCAGSubmit() {
   const phone = document.getElementById('qcPhone').value.trim();
@@ -648,12 +636,14 @@ function launchApp() {
     loginEl.classList.remove('flex');
     loginEl.style.display = 'none';
   }
-  updateSessionBar();
-  if (typeof loadAccountProfile === 'function') loadAccountProfile();
-  initHomeAndLoad();
-  if (typeof fetchProductionApprovalBadgeCount === 'function') {
-    fetchProductionApprovalBadgeCount();
-  }
+  try { updateSessionBar(); } catch (e) { console.warn('[launchApp] updateSessionBar:', e); }
+  try { if (typeof loadAccountProfile === 'function') loadAccountProfile(); } catch (e) { console.warn('[launchApp] loadAccountProfile:', e); }
+  try { initHomeAndLoad(); } catch (e) { console.warn('[launchApp] initHomeAndLoad:', e); }
+  try {
+    if (typeof fetchProductionApprovalBadgeCount === 'function') {
+      fetchProductionApprovalBadgeCount();
+    }
+  } catch (e) { console.warn('[launchApp] fetchProductionApprovalBadgeCount:', e); }
   // Best-effort: initialize push subscription after login
   try {
     if (window.pushHelpers && typeof window.pushHelpers.initPush === 'function') {

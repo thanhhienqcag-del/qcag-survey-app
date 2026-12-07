@@ -2490,7 +2490,7 @@ html[data-theme='dark'] .quote-bridge-btn-empty-sub,
 /* Toolbar & Tabs */
 .prod-app-toolbar {
   background: #0b1220 !important;
-  border-bottom: 1px solid #1f2937 !important;
+  border-bottom: none !important;
 }
 .prod-app-tabs {
   background: #111827 !important;
@@ -2722,7 +2722,7 @@ html[data-theme='light'] .prod-app-toolbar,
 body.theme-light .prod-app-toolbar,
 .theme-light .prod-app-toolbar {
   background: #eef4f8 !important;
-  border-bottom: 1px solid #cbd5e1 !important;
+  border-bottom: none !important;
 }
 
 html[data-theme='light'] .prod-app-tabs,

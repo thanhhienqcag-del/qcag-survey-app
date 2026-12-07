@@ -23,17 +23,17 @@
     display: flex !important;
   }
 
-  /* Khóa kích thước modal cố định theo nội dung nhiều nhất (trạng thái DSM / SR) */
+  /* Hiển thị 100% nội dung modal Bước 2 trên Desktop, không cắt chiều cao và không hiện thanh cuộn */
   #loginStepHK2 .center-card {
     width: 480px !important;
     min-width: 480px !important;
     max-width: 480px !important;
-    height: 615px !important;
-    min-height: 615px !important;
-    max-height: 615px !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
     display: flex !important;
     flex-direction: column !important;
-    overflow: hidden !important;
+    overflow: visible !important;
     box-sizing: border-box !important;
     border-radius: 16px !important;
   }
@@ -52,10 +52,10 @@
   }
 
   #loginStepHK2 .center-card>div:nth-child(2) {
-    flex: 1 1 auto !important;
+    flex: 0 0 auto !important;
     display: flex !important;
     flex-direction: column !important;
-    overflow-y: auto !important;
+    overflow: visible !important;
     padding: 16px 20px 10px 20px !important;
     box-sizing: border-box !important;
   }
