@@ -1,4 +1,4 @@
-﻿/* ====================================================================
+/* ====================================================================
    QCAG - APP 2: HEINEKEN MOBILE DEDICATED STYLES (v2.9.0)
    Toàn bộ giao diện chuyên biệt cho Heineken trên Mobile/Tablet (< 1024px)
    Bảo toàn 100% mẫu chuẩn tạo request 3 bước, camera, danh sách khảo sát
@@ -2463,12 +2463,21 @@ html[data-theme='dark'] .quote-bridge-btn-empty-sub,
 .prod-app-header {
   background: #111827 !important;
   border-bottom: 1px solid #1f2937 !important;
+  color: #f8fafc !important;
 }
-.prod-app-back-btn {
+.prod-app-header-title h2 {
+  color: #f8fafc !important;
+}
+.prod-app-header-title div {
   color: #94a3b8 !important;
-  transition: color 0.15s ease;
 }
-.prod-app-back-btn:hover {
+.prod-app-back-btn,
+.prod-app-close-btn {
+  color: #94a3b8 !important;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+.prod-app-back-btn:hover,
+.prod-app-close-btn:hover {
   color: #f8fafc !important;
 }
 .prod-app-title {
@@ -2478,10 +2487,16 @@ html[data-theme='dark'] .quote-bridge-btn-empty-sub,
   color: #94a3b8 !important;
 }
 
-/* Tabs */
+/* Toolbar & Tabs */
+.prod-app-toolbar {
+  background: #0b1220 !important;
+  border-bottom: 1px solid #1f2937 !important;
+}
 .prod-app-tabs {
   background: #111827 !important;
-  border-bottom: 1px solid #1f2937 !important;
+  border: 1px solid #1f2937 !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
 }
 .prod-app-tab {
   flex: 1;
@@ -2626,10 +2641,22 @@ html[data-theme='dark'] .quote-bridge-btn-empty-sub,
 /* ====================================================================
    LIGHT MODE OVERRIDES FOR XÁC NHẬN SẢN XUẤT
    ==================================================================== */
+html[data-theme='light'] #productionApprovalModal,
+[data-theme='light'] #productionApprovalModal,
+body.theme-light #productionApprovalModal,
+.theme-light #productionApprovalModal,
 html[data-theme='light'] .prod-app-modal,
 [data-theme='light'] .prod-app-modal,
 body.theme-light .prod-app-modal,
-.theme-light .prod-app-modal {
+.theme-light .prod-app-modal,
+html[data-theme='light'] #productionApprovalModal .prod-app-dialog,
+[data-theme='light'] #productionApprovalModal .prod-app-dialog,
+body.theme-light #productionApprovalModal .prod-app-dialog,
+.theme-light #productionApprovalModal .prod-app-dialog,
+html[data-theme='light'] .prod-app-modal .prod-app-dialog,
+[data-theme='light'] .prod-app-modal .prod-app-dialog,
+body.theme-light .prod-app-modal .prod-app-dialog,
+.theme-light .prod-app-modal .prod-app-dialog {
   background: #eef4f8 !important;
   color: #0f172a !important;
 }
@@ -2638,24 +2665,38 @@ html[data-theme='light'] .prod-app-header,
 [data-theme='light'] .prod-app-header,
 body.theme-light .prod-app-header,
 .theme-light .prod-app-header {
-  background: #ffffff !important;
-  border-bottom: 1px solid #e2e8f0 !important;
+  background: #f8fafc !important;
+  color: #0f172a !important;
+  border-bottom: 1px solid #cbd5e1 !important;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
 }
 
 html[data-theme='light'] .prod-app-back-btn,
 [data-theme='light'] .prod-app-back-btn,
 body.theme-light .prod-app-back-btn,
-.theme-light .prod-app-back-btn {
+.theme-light .prod-app-back-btn,
+html[data-theme='light'] .prod-app-close-btn,
+[data-theme='light'] .prod-app-close-btn,
+body.theme-light .prod-app-close-btn,
+.theme-light .prod-app-close-btn {
   color: #334155 !important;
 }
 html[data-theme='light'] .prod-app-back-btn:hover,
 [data-theme='light'] .prod-app-back-btn:hover,
-body.theme-light .prod-app-back-btn,
-.theme-light .prod-app-back-btn:hover {
+body.theme-light .prod-app-back-btn:hover,
+.theme-light .prod-app-back-btn:hover,
+html[data-theme='light'] .prod-app-close-btn:hover,
+[data-theme='light'] .prod-app-close-btn:hover,
+body.theme-light .prod-app-close-btn:hover,
+.theme-light .prod-app-close-btn:hover {
   color: #0f172a !important;
+  background-color: #e2e8f0 !important;
 }
 
+html[data-theme='light'] .prod-app-header-title h2,
+[data-theme='light'] .prod-app-header-title h2,
+body.theme-light .prod-app-header-title h2,
+.theme-light .prod-app-header-title h2,
 html[data-theme='light'] .prod-app-title,
 [data-theme='light'] .prod-app-title,
 body.theme-light .prod-app-title,
@@ -2664,6 +2705,10 @@ body.theme-light .prod-app-title,
   font-weight: 700 !important;
 }
 
+html[data-theme='light'] .prod-app-header-title div,
+[data-theme='light'] .prod-app-header-title div,
+body.theme-light .prod-app-header-title div,
+.theme-light .prod-app-header-title div,
 html[data-theme='light'] .prod-app-sub,
 [data-theme='light'] .prod-app-sub,
 body.theme-light .prod-app-sub,
@@ -2671,13 +2716,23 @@ body.theme-light .prod-app-sub,
   color: #475569 !important;
 }
 
-/* Light Tabs */
+/* Light Toolbar & Tabs */
+html[data-theme='light'] .prod-app-toolbar,
+[data-theme='light'] .prod-app-toolbar,
+body.theme-light .prod-app-toolbar,
+.theme-light .prod-app-toolbar {
+  background: #eef4f8 !important;
+  border-bottom: 1px solid #cbd5e1 !important;
+}
+
 html[data-theme='light'] .prod-app-tabs,
 [data-theme='light'] .prod-app-tabs,
 body.theme-light .prod-app-tabs,
 .theme-light .prod-app-tabs {
-  background: #ffffff !important;
-  border-bottom: 1px solid #e2e8f0 !important;
+  background: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
 }
 
 html[data-theme='light'] .prod-app-tab,
@@ -2725,7 +2780,7 @@ html[data-theme='light'] .prod-app-card,
 [data-theme='light'] .prod-app-card,
 body.theme-light .prod-app-card,
 .theme-light .prod-app-card {
-  background: #ffffff !important;
+  background: #f8fafc !important;
   border: 1px solid #cbd5e1 !important;
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06) !important;
   color: #0f172a !important;
