@@ -1165,8 +1165,9 @@ async function checkOutletActiveState(conn, inOutletCode, opts = {}) {
             COALESCE(r.tk_code, '') AS tk_code,
             COALESCE(r.status, '') AS status,
             COALESCE(r.content, '') AS content,
+            COALESCE(r.project_type, 'signage') AS project_type,
             CASE 
-                WHEN LOWER(COALESCE(r.content, '')) LIKE '%menu wall%' OR LOWER(COALESCE(r.content, '')) LIKE '%menuwall%' THEN true 
+                WHEN r.project_type = 'menu_wall' OR LOWER(COALESCE(r.content, '')) LIKE '%menu wall%' OR LOWER(COALESCE(r.content, '')) LIKE '%menuwall%' THEN true 
                 ELSE false 
             END AS is_menu_wall,
             r.created_at,
@@ -1223,8 +1224,9 @@ async function checkOutletActiveState(conn, inOutletCode, opts = {}) {
             COALESCE(q2.tk_code, q2.request_tk_code, '') AS tk_code,
             COALESCE(q2.status, '') AS status,
             '' AS content,
+            COALESCE(q2.project_type, 'signage') AS project_type,
             CASE 
-                WHEN EXISTS (
+                WHEN q2.project_type = 'menu_wall' OR EXISTS (
                     SELECT 1 FROM quotation_items qi 
                     WHERE qi.quotation_code = q2.quote_code 
                       AND (
@@ -1292,17 +1294,27 @@ async function checkOutletActiveState(conn, inOutletCode, opts = {}) {
         ORDER BY created_at DESC
     `, [cleanCode, targetOutletId, cleanCode, cleanCode, cleanCode, targetOutletId, cleanCode, cleanCode]);
 
-    // Helper kiểm tra hồ sơ Menu Wall (thuộc luồng riêng độc lập)
+    // Helper kiểm tra hồ sơ thuộc dự án độc lập (Menu Wall / LED Logo Stock)
     function isRecordMenuWall(r) {
         if (!r) return false;
+        if (String(r.project_type || '').toLowerCase() === 'menu_wall') return true;
         if (r.is_menu_wall === true || r.is_menu_wall === 1 || r.is_menu_wall === 'true') return true;
         const c = String(r.content || '').toLowerCase();
         if (c.includes('menu wall') || c.includes('menuwall')) return true;
         return false;
     }
+    function isRecordLedLogoStock(r) {
+        if (!r) return false;
+        return String(r.project_type || '').toLowerCase() === 'led_logo_stock';
+    }
 
     const isMenuWallCheck = Boolean(opts && (opts.isMenuWall || opts.is_menu_wall));
-    const evalRows = (rows || []).filter(r => isMenuWallCheck ? isRecordMenuWall(r) : !isRecordMenuWall(r));
+    const isLedLogoStockCheck = Boolean(opts && (opts.isLedLogoStock || opts.is_led_logo_stock));
+    const evalRows = (rows || []).filter(r => {
+        if (isLedLogoStockCheck) return isRecordLedLogoStock(r);
+        if (isMenuWallCheck) return isRecordMenuWall(r);
+        return !isRecordMenuWall(r) && !isRecordLedLogoStock(r);
+    });
 
     if (!evalRows || evalRows.length === 0) {
         try {
@@ -5487,7 +5499,8 @@ app.post("/api/ks/requests", async (req, res) => {
                  WHERE (r.outlet_id = ? OR r.outlet_id = ('OUT_' || ?) OR REGEXP_REPLACE(LOWER(r.outlet_id::text), '^out_', '') = LOWER(?))
                    AND (r.is_deleted = false OR r.is_deleted IS NULL)
                    AND r.status NOT IN ('cancelled', 'rejected', 'bao_huy')
-                   -- Luồng riêng Menu Wall: Không chặn tạo yêu cầu khảo sát thông thường
+                   -- Luồng riêng Menu Wall & LED Logo Stock: Không chặn tạo yêu cầu khảo sát Signage thông thường
+                   AND COALESCE(r.project_type, 'signage') = 'signage'
                    AND NOT (
                        LOWER(COALESCE(r.content, '')) LIKE '%menu wall%'
                        OR LOWER(COALESCE(r.content, '')) LIKE '%menuwall%'
@@ -5537,7 +5550,8 @@ app.post("/api/ks/requests", async (req, res) => {
                    AND (q.is_deleted = false OR q.is_deleted IS NULL)
                    AND (q.status IS NULL OR q.status NOT IN ('cancelled', 'rejected', 'bao_huy', 'completed', 'done'))
                    AND (q.spo_status IS NULL OR q.spo_status NOT IN ('Sales Admin Finish', 'Sign Maker Installed Signage'))
-                   -- Luồng riêng Menu Wall: Không chặn tạo yêu cầu khảo sát thông thường
+                   -- Luồng riêng Menu Wall & LED Logo Stock: Không chặn tạo yêu cầu khảo sát Signage thông thường
+                   AND COALESCE(q.project_type, 'signage') = 'signage'
                    AND NOT EXISTS (
                        SELECT 1 FROM quotation_items qi 
                        WHERE qi.quotation_code = q.quote_code 
