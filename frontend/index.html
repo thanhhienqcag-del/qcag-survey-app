@@ -18,7 +18,7 @@
   <script>
     (function () {
       // ── QCAG AUTO VERSION & SAFE SESSION PRESERVATION ──────────────────────────
-      var APP_BUILD_VER = '2026.10.27_V12_04';
+      var APP_BUILD_VER = '2026.12.08_V12_05';
       window.QCAG_SYSTEM_BUILD_VER = APP_BUILD_VER;
       try {
         localStorage.setItem('QCAG_SYSTEM_BUILD_VER', APP_BUILD_VER);
@@ -152,10 +152,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700&amp;display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="app/css/base.css?v=3.0.8">
+  <link rel="stylesheet" href="app/css/base.css?v=3.0.9">
   <!-- Hệ thống 4 CSS độc lập cho App 2 (Zero Cross-Contamination) -->
-  <link rel="stylesheet" id="css-hk-mobile" href="app/css/hk-mobile.css?v=3.0.8" data-app-mode="hk-mobile">
-  <link rel="stylesheet" id="css-hk-desktop" href="app/css/hk-desktop.css?v=3.0.8"
+  <link rel="stylesheet" id="css-hk-mobile" href="app/css/hk-mobile.css?v=3.0.9" data-app-mode="hk-mobile">
+  <link rel="stylesheet" id="css-hk-desktop" href="app/css/hk-desktop.css?v=3.0.9"
     data-app-mode="hk-desktop">
   <link rel="stylesheet" id="css-qcag-desktop" href="app/css/qcag-desktop.css?v=3.0.8"
     data-app-mode="qcag-desktop">
@@ -3811,7 +3811,7 @@
   <script src="app/js/shared/image-utils.js?v=3.0.3"></script>
   <script src="app/js/shared/location.js?v=3.0.3"></script>
   <script src="app/js/shared/sdk-init.js?v=3.0.8"></script>
-  <script src="app/js/flows/login-flow.js?v=3.1.1"></script>
+  <script src="app/js/flows/login-flow.js?v=3.1.2"></script>
   <script src="app/js/flows/request-flow.js?v=3.0.3"></script>
   <script src="app/js/flows/warranty-flow.js?v=3.0.3"></script>
   <script src="app/js/flows/list-flow.js?v=3.0.9"></script>
@@ -3963,7 +3963,9 @@
       var isLocalDev = (location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.hostname === '0.0.0.0');
       if (isLocalDev) return; // Không đăng ký SW trên localhost để reload luôn nhận code mới
       var swUrl = new URL('sw.js', window.location.href).pathname;
-      navigator.serviceWorker.register(swUrl).catch(function () {});
+      navigator.serviceWorker.register(swUrl, { updateViaCache: 'none' }).then(function (reg) {
+        try { reg.update(); } catch (_) {}
+      }).catch(function () {});
     })();
   </script>
 

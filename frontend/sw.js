@@ -2,7 +2,7 @@
 // Must be served at / for full PWA standalone push support on iOS 16.4+
 'use strict';
 
-const CACHE_NAME = 'qcag-v2026.10.27_V12_04';
+const CACHE_NAME = 'qcag-v2026.12.08_V12_05';
 
 // ── Install: immediately activate ──────────────────────────────────────────────
 self.addEventListener('install', function (event) {
@@ -98,8 +98,13 @@ self.addEventListener('fetch', function (event) {
   // Bỏ qua: localhost/127.0.0.1, API calls, cross-origin requests, version.json
   if (url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.pathname.startsWith('/api/') || url.origin !== location.origin || url.pathname.endsWith('version.json')) return;
 
+  const isCodeAsset = event.request.mode === 'navigate' || /\.(html|css|js)$/i.test(url.pathname) || url.pathname === '/' || url.pathname.endsWith('/');
+  const fetchPromise = isCodeAsset
+    ? fetch(event.request, { cache: 'no-cache' })
+    : fetch(event.request);
+
   event.respondWith(
-    fetch(event.request).then(function (networkResponse) {
+    fetchPromise.then(function (networkResponse) {
       if (networkResponse && networkResponse.status === 200) {
         var responseClone = networkResponse.clone();
         caches.open(CACHE_NAME).then(function (cache) {
