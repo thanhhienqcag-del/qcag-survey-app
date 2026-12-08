@@ -1294,27 +1294,20 @@ async function checkOutletActiveState(conn, inOutletCode, opts = {}) {
         ORDER BY created_at DESC
     `, [cleanCode, targetOutletId, cleanCode, cleanCode, cleanCode, targetOutletId, cleanCode, cleanCode]);
 
-    // Helper kiểm tra hồ sơ thuộc dự án độc lập (Menu Wall / LED Logo Stock)
-    function isRecordMenuWall(r) {
-        if (!r) return false;
-        if (String(r.project_type || '').toLowerCase() === 'menu_wall') return true;
-        if (r.is_menu_wall === true || r.is_menu_wall === 1 || r.is_menu_wall === 'true') return true;
+    // Helper kiểm tra hồ sơ thuộc dự án độc lập (Data-Driven theo project_type bất kỳ khác 'signage')
+    function getRecordProjectType(r) {
+        if (!r) return 'signage';
+        const pt = String(r.project_type || '').trim().toLowerCase();
+        if (pt && pt !== 'signage') return pt;
+        if (r.is_menu_wall === true || r.is_menu_wall === 1 || r.is_menu_wall === 'true') return 'menu_wall';
         const c = String(r.content || '').toLowerCase();
-        if (c.includes('menu wall') || c.includes('menuwall')) return true;
-        return false;
-    }
-    function isRecordLedLogoStock(r) {
-        if (!r) return false;
-        return String(r.project_type || '').toLowerCase() === 'led_logo_stock';
+        if (c.includes('menu wall') || c.includes('menuwall')) return 'menu_wall';
+        return 'signage';
     }
 
-    const isMenuWallCheck = Boolean(opts && (opts.isMenuWall || opts.is_menu_wall));
-    const isLedLogoStockCheck = Boolean(opts && (opts.isLedLogoStock || opts.is_led_logo_stock));
-    const evalRows = (rows || []).filter(r => {
-        if (isLedLogoStockCheck) return isRecordLedLogoStock(r);
-        if (isMenuWallCheck) return isRecordMenuWall(r);
-        return !isRecordMenuWall(r) && !isRecordLedLogoStock(r);
-    });
+    const rawOptProj = String((opts && (opts.projectType || opts.project_type)) || '').trim().toLowerCase();
+    const targetProj = rawOptProj || (opts && (opts.isLedLogoStock || opts.is_led_logo_stock) ? 'led_logo_stock' : (opts && (opts.isMenuWall || opts.is_menu_wall) ? 'menu_wall' : 'signage'));
+    const evalRows = (rows || []).filter(r => getRecordProjectType(r) === targetProj);
 
     if (!evalRows || evalRows.length === 0) {
         try {
@@ -1330,7 +1323,7 @@ async function checkOutletActiveState(conn, inOutletCode, opts = {}) {
                 return {
                     state: 'unlocked',
                     reason: 'known_outlet_clean',
-                    hasMenuWallOnly: rows && rows.some(r => isRecordMenuWall(r)),
+                    hasMenuWallOnly: rows && rows.some(r => getRecordProjectType(r) !== 'signage'),
                     outletCode: outRec.code || cleanCode,
                     outletName: outRec.name || '',
                     address: outRec.address || '',
@@ -5036,48 +5029,116 @@ async function getRequestDetailDirect(idOrTkCode) {
     ]);
 
     let finalItems = itemRows || [];
-    // Fallback: If request_items is empty (e.g. requests synced from App 1 quotes srv_TK26_%), read from quotation_items
+    // Fallback: If request_items is empty (e.g. requests synced from App 1 quotes srv_TK26_%),
+    // read ONLY valid App 2 signage items from quotation_items (exclude accessories/fees like Tôn, Trụ, Giấy phép, Sắt chữ V, Vận chuyển...)
     if (!finalItems.length) {
         try {
+            const mapQuotationItemToApp2Type = (rawName, rawAction) => {
+                const s = String(rawName || '').trim();
+                const sl = s.toLowerCase();
+                if (!sl) return null;
+                // Loại bỏ toàn bộ phụ kiện / chi phí / vật tư phụ của App 1 (không thuộc danh mục App 2)
+                if (
+                    sl.includes('giấy phép') || sl.includes('tôn trắng') || sl.includes('tôn kẽm') ||
+                    sl.includes('sắt chữ v') || sl.includes('trụ phi') || sl.includes('trụ sắt') ||
+                    sl.includes('vận chuyển') || sl.includes('chân sắt') || sl.includes('đà ngang') ||
+                    sl.includes('đèn pha') || sl.includes('đèn huỳnh quang') || sl.includes('dây điện') ||
+                    sl.includes('nguồn đèn') || sl.includes('cầu dao') || sl.includes('sơn trụ') ||
+                    sl.includes('sơn xanh') || sl.includes('led thanh') || sl.includes('tháo dở') ||
+                    sl.includes('tháo dỡ') || sl.includes('hủy bảng') || sl.includes('di dời') ||
+                    sl.includes('công lắp') || sl.includes('phụ phí') || sl.includes('chi phí')
+                ) {
+                    return null;
+                }
+                const isThayBat = sl.includes('thay bạt') || sl.includes('thay vải');
+                const action = isThayBat ? 'Thay bạt' : (String(rawAction || '').trim() || 'Làm mới');
+                if (sl.includes('alu') && (sl.includes('nhà phân phối') || sl.includes('npp'))) {
+                    return { type: 'Bảng Alu Nhà Phân Phối', action };
+                }
+                if (sl.includes('hộp đèn') && sl.includes('2 mặt')) {
+                    return { type: 'Hộp đèn hiflex 2 mặt', action };
+                }
+                if (sl.includes('hộp đèn') && sl.includes('1 mặt')) {
+                    return { type: 'Hộp đèn hiflex 1 mặt', action };
+                }
+                if ((sl.includes('bảng') || sl.includes('hiflex')) && (sl.includes('2 mặt') || sl.includes('dạng hộp'))) {
+                    return { type: 'Bảng hiflex 2 mặt (KHÔNG ĐÈN)', action };
+                }
+                if ((sl.includes('bảng') || sl.includes('hiflex')) && sl.includes('1 mặt')) {
+                    return { type: 'Bảng hiflex 1 mặt', action };
+                }
+                if (sl.includes('rèm mái') || sl.includes('rèm che')) {
+                    return { type: 'Rèm Mái Che', action };
+                }
+                if (sl.includes('mái che') || sl.includes('mái hiên')) {
+                    return { type: 'Mái che di động', action };
+                }
+                if (sl.includes('menu wall') || sl.includes('menuwall') || sl.includes('menu decal')) {
+                    return { type: 'Menu Wall', action };
+                }
+                if (sl.includes('logo outdoor') || sl.includes('logo ngoài trời')) {
+                    return { type: 'Logo Outdoor', action };
+                }
+                if (sl.includes('logo indoor') || sl.includes('lightedposter') || sl.includes('light poster') || sl.includes('emblem') || sl.includes('led logo')) {
+                    return { type: 'Logo indoor', action };
+                }
+                return null;
+            };
+
             const [qItemRows] = await pool.query(`
                 SELECT 
                     qi.id,
-                    ROW_NUMBER() OVER(ORDER BY qi.sort_order ASC, qi.id ASC) AS seq,
-                    COALESCE(qi.product_name, qi.item_type, 'Hạng mục khảo sát') AS type,
-                    NULL AS "otherContent",
-                    COALESCE(qi.action, 'Làm mới') AS action,
+                    COALESCE(qi.product_name, qi.item_type, '') AS raw_name,
+                    COALESCE(qi.action, 'Làm mới') AS raw_action,
                     qi.brand,
                     qi.width,
                     qi.height,
-                    false AS "useOldSize",
-                    CASE WHEN LOWER(COALESCE(qi.product_name, '')) LIKE '%trụ%' THEN COALESCE(ROUND(qi.qty::numeric), 1) ELSE 0 END AS poles,
-                    qi.note,
-                    false AS "brandChangedByQcag",
-                    false AS "brandChangedByQCAG",
-                    NULL AS "brandChangedBy",
-                    false AS "addedByQcag",
-                    false AS "addedByQCAG",
-                    NULL AS "addedByQcagBy",
-                    NULL AS "addedByQCAGBy",
-                    false AS "editedByQcag",
-                    false AS "editedByQCAG",
-                    NULL AS "editedByQcagBy",
-                    NULL AS "editedByQCAGBy",
-                    NULL AS "editedByQcagAt",
-                    NULL AS "editedByQCAGAt",
-                    false AS "survey",
-                    CASE 
-                      WHEN qi.width IS NOT NULL AND qi.height IS NOT NULL AND qi.width > 0 AND qi.height > 0 
-                      THEN json_build_object('width', qi.width, 'height', qi.height)
-                      ELSE NULL 
-                    END AS "surveySize"
+                    qi.note
                 FROM quotations q
                 JOIN quotation_items qi ON qi.quotation_code = q.quote_code
                 WHERE (q.tk_code = ? OR q.request_tk_code = ?) AND COALESCE(q.is_deleted, false) = false
                 ORDER BY qi.sort_order ASC, qi.id ASC
             `, [tkCode, tkCode]);
+
             if (qItemRows && qItemRows.length) {
-                finalItems = qItemRows;
+                const mapped = [];
+                for (const qi of qItemRows) {
+                    const m = mapQuotationItemToApp2Type(qi.raw_name, qi.raw_action);
+                    if (!m) continue;
+                    const w = qi.width != null ? Number(qi.width) : null;
+                    const h = qi.height != null ? Number(qi.height) : null;
+                    mapped.push({
+                        id: qi.id,
+                        seq: mapped.length + 1,
+                        type: m.type,
+                        otherContent: null,
+                        action: m.action,
+                        brand: qi.brand || null,
+                        width: w,
+                        height: h,
+                        useOldSize: false,
+                        poles: 0,
+                        note: qi.note || null,
+                        brandChangedByQcag: false,
+                        brandChangedByQCAG: false,
+                        brandChangedBy: null,
+                        addedByQcag: false,
+                        addedByQCAG: false,
+                        addedByQcagBy: null,
+                        addedByQCAGBy: null,
+                        editedByQcag: false,
+                        editedByQCAG: false,
+                        editedByQcagBy: null,
+                        editedByQCAGBy: null,
+                        editedByQcagAt: null,
+                        editedByQCAGAt: null,
+                        survey: false,
+                        surveySize: (w && h && w > 0 && h > 0) ? { width: w, height: h } : null
+                    });
+                }
+                if (mapped.length) {
+                    finalItems = mapped;
+                }
             }
         } catch (fbErr) {
             console.warn('[getRequestDetailDirect] fallback quotation_items warning:', fbErr && fbErr.message);
