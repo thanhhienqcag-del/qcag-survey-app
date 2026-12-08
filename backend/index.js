@@ -5372,6 +5372,8 @@ async function handleCreateRequestNote(req, res) {
                 UPDATE requests 
                 SET status = 'processing',
                     sub_status = 'pending_edit',
+                    is_deleted = false,
+                    deleted_at = NULL,
                     editing_requested_at = NOW(),
                     updated_at = NOW() 
                 WHERE tk_code = ? OR id = ?
@@ -7695,6 +7697,8 @@ app.post('/api/ks/requests/:id/reject-production', async (req, res) => {
                 UPDATE requests 
                 SET status = 'processing',
                     sub_status = 'pending_edit',
+                    is_deleted = false,
+                    deleted_at = NULL,
                     editing_requested_at = NOW(),
                     updated_at = NOW()
                 WHERE tk_code = ? OR id = ?
@@ -7886,6 +7890,8 @@ app.post('/api/ks/requests/:id/request-edit-production', async (req, res) => {
                 UPDATE requests 
                 SET status = 'processing',
                     sub_status = 'pending_edit',
+                    is_deleted = false,
+                    deleted_at = NULL,
                     editing_requested_at = NOW(),
                     updated_at = NOW()
                 WHERE tk_code = ? OR id = ?
