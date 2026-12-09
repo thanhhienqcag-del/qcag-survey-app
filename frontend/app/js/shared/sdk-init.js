@@ -170,6 +170,88 @@ window.__ksOnInvalidate = function (payload) {
   if (!payload) return;
 
   var resType = String(payload.resource || '').toLowerCase();
+  var evAction = String(payload.action || '').toLowerCase();
+
+  // ── 1. Xử lý realtime Yêu cầu chỉnh sửa / Bình luận (edit-request / edit-resolved / note) ──
+  if ((!resType || resType === 'ks_requests') && (evAction === 'edit-request' || evAction === 'edit-resolved' || evAction === 'note')) {
+    var noteTk = String(payload.tkCode || payload.tk_code || payload.id || (payload.note && payload.note.refId) || '').trim();
+    if (noteTk && typeof allRequests !== 'undefined' && Array.isArray(allRequests)) {
+      var matchIdx = allRequests.findIndex(function (r) {
+        return r && (String(r.tkCode || r.tk_code || '') === noteTk || String(r.__backendId || '') === noteTk || String(r.id || '') === noteTk);
+      });
+      var applyNotePatch = function (target) {
+        if (!target || typeof target !== 'object') return;
+        delete target._cachedPendingEdit;
+        if (evAction === 'edit-request') {
+          target.status = 'processing';
+          target.subStatus = 'pending_edit';
+          target.sub_status = 'pending_edit';
+          target.hasEditRequest = true;
+          target.isEditPending = true;
+          target._mqReplacedDuringEdit = false;
+          target._pendingNewMqUrl = null;
+          var editTs = payload.editing_requested_at || (payload.note && payload.note.createdAt) || new Date().toISOString();
+          target.editingRequestedAt = editTs;
+          target.editing_requested_at = editTs;
+        } else if (evAction === 'edit-resolved') {
+          target.subStatus = null;
+          target.sub_status = null;
+          target.hasEditRequest = false;
+          target.isEditPending = false;
+          target.editingRequestedAt = null;
+          target.editing_requested_at = null;
+          target._mqReplacedDuringEdit = false;
+          target._pendingNewMqUrl = null;
+        }
+        if (payload.note && typeof payload.note === 'object') {
+          try {
+            var arr = typeof target.comments === 'string' ? JSON.parse(target.comments || '[]') : (Array.isArray(target.comments) ? target.comments.slice() : []);
+            if (!Array.isArray(arr)) arr = [];
+            var already = payload.note.id && arr.some(function (x) { return x && String(x.id || '') === String(payload.note.id); });
+            if (!already) {
+              arr.push(payload.note);
+              target.comments = JSON.stringify(arr);
+            }
+          } catch (_) {}
+        }
+        if (typeof assignStandardTags === 'function') {
+          try { target.standardTags = assignStandardTags(target); } catch (_) {}
+        }
+      };
+
+      var matchedReq = matchIdx !== -1 ? allRequests[matchIdx] : null;
+      if (matchedReq) applyNotePatch(matchedReq);
+
+      // Cập nhật ngay cache chi tiết để khi bấm vào khu vực thấy trạng thái & tin nhắn mới ngay (không bị đọc cache cũ)
+      if (typeof _qcagDesktopFullRequestCache !== 'undefined' && _qcagDesktopFullRequestCache) {
+        var cKeys = [noteTk, matchedReq && matchedReq.__backendId, matchedReq && matchedReq.id].filter(Boolean);
+        cKeys.forEach(function (k) {
+          if (_qcagDesktopFullRequestCache[k]) applyNotePatch(_qcagDesktopFullRequestCache[k]);
+        });
+      }
+
+      // Cập nhật ngay danh sách khu vực & thẻ bên trái trên Desktop QCAG
+      if (typeof window !== 'undefined') {
+        window._qcagRequestsVersion = (window._qcagRequestsVersion || 0) + 1;
+        if (window._qcagRequestCodeCache) window._qcagRequestCodeCache.version = 0;
+      }
+      if (typeof renderQCAGDesktopList === 'function') {
+        try { renderQCAGDesktopList(); } catch (_) {}
+      }
+
+      // Nếu đang mở đúng request này -> cập nhật luôn khung chi tiết, MQ xám & chat tại chỗ
+      if (typeof currentDetailRequest !== 'undefined' && currentDetailRequest) {
+        var curTk = String(currentDetailRequest.tkCode || currentDetailRequest.tk_code || '');
+        var curBid = String(currentDetailRequest.__backendId || '');
+        if (curTk === noteTk || curBid === noteTk || (matchedReq && curBid === String(matchedReq.__backendId || ''))) {
+          applyNotePatch(currentDetailRequest);
+          if (typeof _qcagDesktopInPlaceRefresh === 'function') {
+            try { _qcagDesktopInPlaceRefresh(currentDetailRequest); } catch (_) {}
+          }
+        }
+      }
+    }
+  }
 
   // ── 2. Xử lý realtime Báo Giá từ App 1 (quote_ready hoặc resource quotations) ──
   if (payload.quote_ready || resType === 'quotations') {

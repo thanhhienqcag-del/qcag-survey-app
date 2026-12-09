@@ -5429,7 +5429,25 @@ async function handleCreateRequestNote(req, res) {
             createdAt: new Date().toISOString()
         };
 
-        wsInvalidate('ks_requests', { action: 'note', id: tkCode, note: noteObj });
+        const wsAction = (noteType === 'edit-request' || noteType === 'edit_request')
+            ? 'edit-request'
+            : ((noteType === 'edit-resolved' || noteType === 'edit-done') ? 'edit-resolved' : 'note');
+        const wsPayload = {
+            action: wsAction,
+            id: tkCode,
+            tkCode: tkCode,
+            tk_code: tkCode,
+            note: noteObj
+        };
+        if (wsAction === 'edit-request') {
+            wsPayload.status = 'processing';
+            wsPayload.sub_status = 'pending_edit';
+            wsPayload.editing_requested_at = noteObj.createdAt;
+        } else if (wsAction === 'edit-resolved') {
+            wsPayload.sub_status = null;
+            wsPayload.editing_requested_at = null;
+        }
+        wsInvalidate('ks_requests', wsPayload);
         sseBroadcast({ type: 'new_note', refType: 'request', refId: tkCode, note: noteObj });
 
         return res.json({ ok: true, data: noteObj });
@@ -6532,15 +6550,21 @@ app.patch('/api/ks/requests/:id', async (req, res) => {
         maybeStr('deleteRequestedSaleCode', 'delete_requested_sale_code');
         maybeStr('deleteStatus', 'delete_status');
         maybeStr('deleteRejectReason', 'delete_reject_reason');
+        const isCurrentlyPendingEditInDb = (
+            ['pending_edit', 'pending-edit', 'edit_requested', 'request-edit'].includes(String(currentReq.sub_status || '').toLowerCase()) ||
+            Boolean(currentReq.editing_requested_at)
+        );
         const isAlreadyQuoted = String(currentReq.status || '').toLowerCase() === 'quoted';
-        if ('status' in b && !(isAlreadyQuoted && b.status === 'done')) {
-            maybeStr('status', 'status');
-        }
         const isExplicitEditClear = Boolean(
             b._isExplicitStatusConfirm === true ||
             (b.subStatus === null && b.sub_status === null) ||
             b.clearEditStatus === true
         );
+        // Chống tự động chuyển sang done/completed khi chỉ thêm/xóa/sửa items trong lúc đang pending_edit
+        const isBlockingAutoDoneDuringEdit = isCurrentlyPendingEditInDb && !isExplicitEditClear && (b.status === 'done' || b.status === 'completed');
+        if ('status' in b && !(isAlreadyQuoted && b.status === 'done') && !isBlockingAutoDoneDuringEdit) {
+            maybeStr('status', 'status');
+        }
         if (isExplicitEditClear) {
             fields.push('sub_status = NULL');
             fields.push('editing_requested_at = NULL');
@@ -6549,13 +6573,13 @@ app.patch('/api/ks/requests/:id', async (req, res) => {
             if ('editingRequestedAt' in b || 'editing_requested_at' in b) {
                 const rawEditAt = b.editingRequestedAt !== undefined ? b.editingRequestedAt : b.editing_requested_at;
                 if (rawEditAt == null || rawEditAt === '') {
-                    fields.push('editing_requested_at = NULL');
-                } else {
-                    const parsedEditDate = new Date(rawEditAt);
-                    if (!isNaN(parsedEditDate.getTime())) {
-                        fields.push('editing_requested_at = ?');
-                        vals.push(parsedEditDate);
+                    // Không tự xóa editing_requested_at khi đang pending_edit mà không phải xác nhận hoàn thành
+                    if (!isCurrentlyPendingEditInDb) {
+                        fields.push('editing_requested_at = NULL');
                     }
+                } else if (!currentReq.editing_requested_at) {
+                    // Chỉ ghi mốc mới khi DB chưa có mốc (dùng NOW() của server để tránh lệch đồng hồ client)
+                    fields.push('editing_requested_at = NOW()');
                 }
             }
         }

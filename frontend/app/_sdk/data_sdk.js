@@ -223,7 +223,7 @@
                 _lastEtag = null;
                 _triggerStoreUpdated();
               }
-            } else if ((action === 'update' || action === 'quoted' || action === 'edit-request') && (payload.tk_code || payload.tkCode || payload.id)) {
+            } else if ((action === 'update' || action === 'quoted' || action === 'edit-request' || action === 'edit-resolved' || action === 'note') && (payload.tk_code || payload.tkCode || payload.id)) {
               var targetTk = String(payload.tk_code || payload.tkCode || payload.id || '');
               for (var ui2 = 0; ui2 < _store.length; ui2++) {
                 var uRow = _store[ui2];
@@ -233,8 +233,42 @@
                     uRow.quoteCode = payload.quote_code || payload.quoteCode;
                     uRow.quote_code = uRow.quoteCode;
                   }
-                  if (payload.sub_status) uRow.subStatus = payload.sub_status;
-                  if (payload.editing_requested_at) uRow.editingRequestedAt = payload.editing_requested_at;
+                  if (action === 'edit-request') {
+                    uRow.status = 'processing';
+                    uRow.subStatus = 'pending_edit';
+                    uRow.sub_status = 'pending_edit';
+                    uRow.hasEditRequest = true;
+                    uRow.isEditPending = true;
+                    uRow._mqReplacedDuringEdit = false;
+                    uRow._pendingNewMqUrl = null;
+                    if (payload.editing_requested_at) {
+                      uRow.editingRequestedAt = payload.editing_requested_at;
+                      uRow.editing_requested_at = payload.editing_requested_at;
+                    }
+                  } else if (action === 'edit-resolved') {
+                    uRow.subStatus = null;
+                    uRow.sub_status = null;
+                    uRow.hasEditRequest = false;
+                    uRow.isEditPending = false;
+                    uRow.editingRequestedAt = null;
+                    uRow.editing_requested_at = null;
+                    uRow._mqReplacedDuringEdit = false;
+                    uRow._pendingNewMqUrl = null;
+                  } else {
+                    if (payload.sub_status !== undefined) uRow.subStatus = payload.sub_status;
+                    if (payload.editing_requested_at !== undefined) uRow.editingRequestedAt = payload.editing_requested_at;
+                  }
+                  if (payload.note && typeof payload.note === 'object') {
+                    try {
+                      var cArr = typeof uRow.comments === 'string' ? JSON.parse(uRow.comments || '[]') : (Array.isArray(uRow.comments) ? uRow.comments.slice() : []);
+                      if (!Array.isArray(cArr)) cArr = [];
+                      var dupNote = payload.note.id && cArr.some(function (x) { return x && String(x.id || '') === String(payload.note.id); });
+                      if (!dupNote) {
+                        cArr.push(payload.note);
+                        uRow.comments = JSON.stringify(cArr);
+                      }
+                    } catch (_) {}
+                  }
                   patched = true;
                   break;
                 }

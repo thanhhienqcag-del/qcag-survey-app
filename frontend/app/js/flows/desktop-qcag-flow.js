@@ -317,13 +317,15 @@ function qcagDesktopMergePreserveImageFields(nextReq, prevReq) {
   const isNextFinished = ['quoted', 'done', 'completed', 'processed'].includes(nextStatus) && !nextHasPendingEdit;
 
   if (nextReq._isExplicitStatusConfirm === true || nextReq.hasEditRequest === false || nextReq.isEditPending === false || isNextFinished) {
-    // Record đã hoàn tất thiết kế / báo giá hoặc được xác nhận hết pending edit: Dọn sạch các cờ chỉnh sửa
+    // Record đã hoàn tất thiết kế / báo giá hoặc được xác nhận hết pending edit: Dọn sạch toàn bộ cờ chỉnh sửa & cờ thay MQ
     merged.subStatus = null;
     merged.sub_status = null;
     merged.hasEditRequest = false;
     merged.isEditPending = false;
     merged.editingRequestedAt = null;
     merged.editing_requested_at = null;
+    merged._mqReplacedDuringEdit = false;
+    merged._pendingNewMqUrl = null;
   } else if (nextHasPendingEdit || prevWasPending) {
     merged.subStatus = 'pending_edit';
     merged.sub_status = 'pending_edit';
@@ -341,8 +343,11 @@ function qcagDesktopMergePreserveImageFields(nextReq, prevReq) {
     ? qcagDesktopIsPendingEditRequest(merged)
     : Boolean(merged.editingRequestedAt || merged.editing_requested_at || String(merged.subStatus || merged.sub_status || '').toLowerCase() === 'pending_edit');
   if (isMergedPendingEdit) {
-    if (nextReq._mqReplacedDuringEdit === false) {
-      // Yêu cầu chỉnh sửa mới được tạo -> BẮT BUỘC reset về trạng thái ảnh gốc xám + tag "Đang chỉnh sửa"
+    const prevEditTs = new Date(prevReq.editingRequestedAt || prevReq.editing_requested_at || 0).getTime() || 0;
+    const nextEditTs = new Date(nextReq.editingRequestedAt || nextReq.editing_requested_at || 0).getTime() || 0;
+    const isNewerEditCycle = nextEditTs > 0 && prevEditTs > 0 && nextEditTs > prevEditTs;
+    if (nextReq._mqReplacedDuringEdit === false || isNewerEditCycle || !prevWasPending) {
+      // Yêu cầu chỉnh sửa mới được tạo (hoặc vừa chuyển từ trạng thái đã xong sang Chờ chỉnh sửa) -> BẮT BUỘC ảnh gốc xám + tag "Đang chỉnh sửa", không có dấu X
       merged._mqReplacedDuringEdit = false;
       merged._pendingNewMqUrl = null;
     } else if (nextReq._mqReplacedDuringEdit === true && _hasNonEmptyList(nextReq.designImages)) {
@@ -357,6 +362,9 @@ function qcagDesktopMergePreserveImageFields(nextReq, prevReq) {
       merged._mqReplacedDuringEdit = false;
       merged._pendingNewMqUrl = null;
     }
+  } else {
+    merged._mqReplacedDuringEdit = false;
+    merged._pendingNewMqUrl = null;
   }
 
   return merged;
@@ -3762,12 +3770,15 @@ async function qcagDesktopPersistRequest(updated, successMsg, skipRerender) {
 
       const isPending = (baseSnapshot && qcagDesktopIsPendingEditRequest(baseSnapshot)) || qcagDesktopIsPendingEditRequest(updated);
       if (isPending) {
-        // Đang trong tiến trình chỉnh sửa: BẮT BUỘC giữ vững cờ pending_edit và status = 'processing'
+        // Đang trong tiến trình chỉnh sửa: BẮT BUỘC giữ vững cờ pending_edit và status = 'processing',
+        // không gửi editingRequestedAt từ đồng hồ client (tránh ghi đè timestamp chuẩn server)
         patchToSend.status = 'processing';
         patchToSend.subStatus = 'pending_edit';
         patchToSend.sub_status = 'pending_edit';
         patchToSend.hasEditRequest = true;
         patchToSend.isEditPending = true;
+        delete patchToSend.editingRequestedAt;
+        delete patchToSend.editing_requested_at;
       } else {
         const STATUS_GUARD_FIELDS = ['status', 'subStatus', 'sub_status', 'editingRequestedAt', 'editing_requested_at', 'hasEditRequest', 'isEditPending'];
         for (const sf of STATUS_GUARD_FIELDS) {

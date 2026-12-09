@@ -5146,7 +5146,14 @@ async function submitEditRequest() {
       }
     } catch (_) {}
     const syncedPatch = Object.assign({}, serverData && typeof serverData === 'object' ? serverData : {}, updated, {
-      comments: JSON.stringify(finalCommentsArr)
+      comments: JSON.stringify(finalCommentsArr),
+      status: 'processing',
+      subStatus: 'pending_edit',
+      sub_status: 'pending_edit',
+      hasEditRequest: true,
+      isEditPending: true,
+      _mqReplacedDuringEdit: false,
+      _pendingNewMqUrl: null
     });
 
     // Lock optimistic save window to prevent stale lite SSE payload from wiping comments
@@ -5163,6 +5170,9 @@ async function submitEditRequest() {
     if (typeof currentDetailRequest !== 'undefined' && currentDetailRequest && (currentDetailRequest.__backendId === backendId || (reqTk && (currentDetailRequest.tkCode === reqTk || currentDetailRequest.tk_code === reqTk)))) {
       delete currentDetailRequest._cachedPendingEdit;
       Object.assign(currentDetailRequest, syncedPatch);
+    }
+    if (typeof _qcagDesktopOpenRequestSnapshot !== 'undefined' && _qcagDesktopOpenRequestSnapshot && (_qcagDesktopOpenRequestSnapshot.__backendId === backendId || (reqTk && (_qcagDesktopOpenRequestSnapshot.tkCode === reqTk || _qcagDesktopOpenRequestSnapshot.tk_code === reqTk)))) {
+      Object.assign(_qcagDesktopOpenRequestSnapshot, syncedPatch);
     }
     if (typeof _qcagDesktopFullRequestCache !== 'undefined' && _qcagDesktopFullRequestCache) {
       const cacheKeys = [backendId, request && request.id, reqTk].filter(Boolean);
