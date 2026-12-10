@@ -1075,6 +1075,24 @@
     background: rgba(59,130,246,0.06);
   }
 
+  /* Chấm tròn màu cam dưới badge "Chờ thiết kế" khi chưa có MQ nhưng Sale có yêu cầu chỉnh sửa */
+  .qcag-edit-req-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background-color: #f97316;
+    margin-right: 4px;
+    margin-top: 2px;
+    flex-shrink: 0;
+  }
+  .theme-dark .qcag-edit-req-dot,
+  [data-theme="dark"] .qcag-edit-req-dot,
+  body.dark .qcag-edit-req-dot {
+    background-color: #fb923c;
+    box-shadow: 0 0 6px rgba(251, 146, 60, 0.7);
+  }
+
   /* Chờ chỉnh sửa: orange border */
   .qcag-status-badge.pending-edit {
     border: 2px solid #f97316; /* orange */

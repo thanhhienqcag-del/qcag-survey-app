@@ -99,6 +99,12 @@
       return { label: 'Chờ khảo sát', cls: 'pending-survey' };
     }
     if (_hasPendingEdit(req)) {
+      var editDesignImgs = _parseJson(req && (req.designImages || req.design_images), []);
+      var hasEditMq = Array.isArray(editDesignImgs) && editDesignImgs.some(function (u) { return u && typeof u === 'string' && !u.startsWith('["') && !u.includes('placeholder'); });
+      var hasOldMq = (Array.isArray(req && req.oldDesigns) && req.oldDesigns.length > 0) || (Array.isArray(req && req.old_designs) && req.old_designs.length > 0);
+      if (!(req && (req.hasHadDesign || req.has_had_design)) && !hasEditMq && !hasOldMq) {
+        return { label: 'Chờ thiết kế', cls: 'pending-design', hasEditDot: true };
+      }
       return { label: 'Cần sửa Maquette', cls: 'pending-edit' };
     }
     var type = String(req && req.type || '').toLowerCase();
@@ -652,7 +658,10 @@
         '<div class="qcag-mobile-card" onclick="showRequestDetail(\'' + String(r.__backendId || '').replace(/'/g, '&#39;') + '\')">',
         '  <div class="qcag-mobile-card-head">',
         '    <div class="qcag-mobile-outlet truncate mr-2">' + escapeHtml(outletName) + '</div>',
-        '    <span class="qcag-mobile-badge ' + escapeHtml(badge.cls || '') + '">' + escapeHtml(badge.label || '-') + '</span>',
+        '    <div class="flex flex-col items-end gap-1 flex-shrink-0">',
+        '      <span class="qcag-mobile-badge ' + escapeHtml(badge.cls || '') + '">' + escapeHtml(badge.label || '-') + '</span>',
+        (badge.hasEditDot ? '      <span class="qcag-edit-req-dot" title="Có yêu cầu chỉnh sửa từ Sale"></span>' : ''),
+        '    </div>',
         '  </div>',
         '  <div class="qcag-mobile-code-row">Mã TK: <strong>' + escapeHtml(code) + '</strong> · Outlet: <strong>' + escapeHtml(outletCode) + '</strong>' + (region ? ' · <span class="text-slate-400">' + escapeHtml(region) + '</span>' : '') + '</div>',
         '  <div class="qcag-mobile-person-block text-xs mt-1.5 pt-1.5 border-t border-slate-700/50 space-y-0.5">',
