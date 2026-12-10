@@ -3430,6 +3430,7 @@ const KS_REQUESTS_SELECT_SQL = `
           'seq', ri.seq,
           'type', ri.type,
           'otherContent', ri.other_content,
+          'subType', CASE WHEN LOWER(COALESCE(ri.type, '')) LIKE '%logo%' THEN ri.other_content ELSE NULL END,
           'action', ri.action,
           'brand', ri.brand,
           'width', ri.width,
@@ -3693,6 +3694,7 @@ const KS_REQUESTS_LITE_SQL = `
           'seq', ri.seq,
           'type', ri.type,
           'otherContent', ri.other_content,
+          'subType', CASE WHEN LOWER(COALESCE(ri.type, '')) LIKE '%logo%' THEN ri.other_content ELSE NULL END,
           'action', ri.action,
           'brand', ri.brand,
           'width', ri.width,
@@ -4957,7 +4959,9 @@ async function getRequestDetailDirect(idOrTkCode) {
         [noteRows]
     ] = await Promise.all([
         pool.query(`
-            SELECT id, seq, type, other_content AS "otherContent", action, brand, width, height, 
+            SELECT id, seq, type, other_content AS "otherContent",
+                   CASE WHEN LOWER(COALESCE(type, '')) LIKE '%logo%' THEN other_content ELSE NULL END AS "subType",
+                   action, brand, width, height, 
                    use_old_size AS "useOldSize", poles, note,
                    COALESCE(brand_changed_by_qcag, false) AS "brandChangedByQcag",
                    COALESCE(brand_changed_by_qcag, false) AS "brandChangedByQCAG",
@@ -5987,7 +5991,7 @@ app.post("/api/ks/requests", async (req, res) => {
                 const useOldSize = Boolean(it.useOldSize);
                 const poles = Number(it.poles) || 0;
                 const note = toNullableString(it.note);
-                const otherContent = toNullableString(it.otherContent);
+                const otherContent = toNullableString(it.otherContent || it.subType);
                 const isSurvey = Boolean(it.survey || (!it.useOldSize && (!it.width || Number(it.width) === 0) && it.type !== 'Hạng mục khác'));
                 const surveyW = (it.surveySize && it.surveySize.width && !isNaN(Number(it.surveySize.width))) ? Number(it.surveySize.width) : null;
                 const surveyH = (it.surveySize && it.surveySize.height && !isNaN(Number(it.surveySize.height))) ? Number(it.surveySize.height) : null;

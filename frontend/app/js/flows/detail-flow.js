@@ -688,7 +688,7 @@ async function showRequestDetail(id) {
                       <div class="flex items-start justify-between">
                         <div class="flex-1">
                           <div class="flex items-center justify-between">
-                            <div class="hk-item-title text-sm font-medium"><span class="hk-item-seq">${idx + 1}.</span> ${escapeHtml(getItemDisplayName(item))}</div>
+                            <div class="hk-item-title text-sm font-medium"><span class="hk-item-seq">${idx + 1}.</span> ${escapeHtml(getItemDisplayName(item, { includeSubType: false }))}${typeof getItemSubTypeLabel === 'function' && getItemSubTypeLabel(item) ? `<div class="text-[11px] font-normal text-slate-500 dark:text-slate-400 leading-tight mt-0.5 pl-4">${escapeHtml(getItemSubTypeLabel(item))}</div>` : ''}</div>
                             <div class="hk-pole-badge">${item.poles ? (item.poles + ' trụ') : '0 trụ'}</div>
                           </div>
                           <div class="hk-item-grid mt-2 text-sm text-gray-600 grid grid-cols-2 gap-2">
@@ -915,7 +915,7 @@ async function showRequestDetail(id) {
       return `
                       <tr class="hover:bg-gray-50/80 dark:hover:bg-gray-800/40 transition-colors">
                         <td class="py-2.5 px-3 text-center text-gray-400 font-mono">${idx + 1}</td>
-                        <td class="py-2.5 px-3 font-semibold text-gray-900 dark:text-gray-100">${escapeHtml(getItemDisplayName(item))}</td>
+                        <td class="py-2.5 px-3 font-semibold text-gray-900 dark:text-gray-100">${escapeHtml(getItemDisplayName(item, { includeSubType: false }))}${typeof getItemSubTypeLabel === 'function' && getItemSubTypeLabel(item) ? `<div class="text-[11px] font-normal text-slate-500 dark:text-slate-400 leading-tight mt-0.5">${escapeHtml(getItemSubTypeLabel(item))}</div>` : ''}</td>
                         <td class="py-2.5 px-3"><span class="hk-brand-badge">${escapeHtml(brandText)}</span></td>
                         <td class="py-2.5 px-3 text-gray-600 dark:text-gray-300">${escapeHtml(actionText)}</td>
                         <td class="py-2.5 px-3 text-center text-gray-600 dark:text-gray-300 font-mono">${escapeHtml(polesText)}</td>

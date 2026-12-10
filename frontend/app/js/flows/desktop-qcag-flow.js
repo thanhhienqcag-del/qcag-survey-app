@@ -1616,8 +1616,14 @@ function qcagDesktopOpenEditItemModal(index) {
   // Pre-fill subType
   const subEl = document.getElementById('qcagEditSingleItemSubType');
   if (subEl) {
-    if (item.subType) {
-      subEl.value = (typeof getTigerSubTypeLabel === 'function' ? getTigerSubTypeLabel(item.subType) : item.subType);
+    let preSub = item.subType || item.sub_type || (item.type === 'Logo indoor' ? (item.otherContent || item.other_content || '') : '');
+    if (!preSub && item.type === 'Logo indoor' && String(item.brand || '').toLowerCase().includes('tiger') && typeof tigerLogoSubTypes !== 'undefined') {
+      const w = parseFloat(item.width || 0), h = parseFloat(item.height || 0);
+      const mSt = tigerLogoSubTypes.find(st => (Math.abs(w - st.width) <= 0.02 && Math.abs(h - st.height) <= 0.02) || (Math.abs(w - st.height) <= 0.02 && Math.abs(h - st.width) <= 0.02));
+      if (mSt) preSub = mSt.name;
+    }
+    if (preSub) {
+      subEl.value = (typeof getTigerSubTypeLabel === 'function' ? getTigerSubTypeLabel(preSub) : preSub);
     } else if (item.type && item.type.includes('Tranh đèn')) {
       subEl.value = 'Light Poster - Tranh đèn';
     } else if (item.type && (item.type.includes('Emlemd') || item.type.includes('Emblemd'))) {
@@ -1763,7 +1769,7 @@ async function qcagDesktopConfirmEditSingleItemModal() {
     poles: newPoles,
     survey: newSurvey,
     useOldSize: newUseOldSize,
-    otherContent: newType === 'Hạng mục khác' ? newNote : (oldItem.otherContent || ''),
+    otherContent: newType === 'Hạng mục khác' ? newNote : (newSubType || (oldItem.type === 'Logo indoor' ? '' : (oldItem.otherContent || ''))),
     editedByQCAG: true,
     editedByQCAGBy: editor,
     editedByQCAGAt: now
@@ -4835,9 +4841,13 @@ function qcagDesktopBuildItemsHtml(items, canManageItems = false, request = null
       }
     }
 
+    const itemMainName = getItemDisplayName(item, { includeSubType: false });
+    const itemSubLabel = typeof getItemSubTypeLabel === 'function' ? getItemSubTypeLabel(item) : '';
+    const itemSubHtml = itemSubLabel ? `<div class="text-[11px] font-normal text-slate-500 dark:text-slate-400 leading-tight mt-0.5">${escapeHtml(itemSubLabel)}</div>` : '';
+
     return `<div class="qcag-items-row">
           <div class="qcag-stt-cell"><div class="qcag-stt-num">${idx + 1}</div><div class="qcag-stt-badges">${badgesHtml}</div></div>
-          <div class="qcag-item-type ${typeClass}"><div class="qcag-cell-val">${escapeHtml(getItemDisplayName(item))}</div>${typeSubnote}</div>
+          <div class="qcag-item-type ${typeClass}"><div class="qcag-cell-val">${escapeHtml(itemMainName)}</div>${itemSubHtml}${typeSubnote}</div>
           <div class="qcag-col-action"><div class="qcag-cell-val">${escapeHtml(!isOther ? (item.action || '-') : '-')}</div>${actionSubnote}</div>
           <div class="qcag-col-brand"><div class="qcag-cell-val"><span class="qcag-brand-badge ${isOther ? 'brand-default' : brandClass}">${escapeHtml(!isOther ? (item.brand || '-') : '-')}</span></div>${brandSubnote}</div>
           <div class="qcag-col-size"><div class="qcag-cell-val"><span class="qcag-size-val">${sizeHtml}${sizeExtraNote}</span></div>${sizeSubnote}</div>

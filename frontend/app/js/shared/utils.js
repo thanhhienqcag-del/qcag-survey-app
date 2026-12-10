@@ -169,7 +169,28 @@ function getMatchingOutdoorLogoPair(brand, changedField, value) {
   return null;
 }
 
-function getItemDisplayName(item) {
+function getItemSubTypeLabel(item) {
+  if (!item) return '';
+  const raw = String(item.type || item.product_name || item.name || '').trim().toLowerCase();
+  if (!raw.includes('logo') || raw.includes('outdoor') || raw.includes('ngoài trời') || raw.includes('icon')) return '';
+  let resolvedSubType = String(item.subType || item.sub_type || item.otherContent || item.other_content || '').trim();
+  if (!resolvedSubType || resolvedSubType === 'Khác') {
+    const br = String(item.brand || '').trim().toLowerCase();
+    const w = parseFloat(item.width || 0);
+    const h = parseFloat(item.height || 0);
+    if (br.includes('tiger') && w > 0 && h > 0 && typeof tigerLogoSubTypes !== 'undefined' && Array.isArray(tigerLogoSubTypes)) {
+      const matchedSt = tigerLogoSubTypes.find(st =>
+        (Math.abs(w - st.width) <= 0.02 && Math.abs(h - st.height) <= 0.02) ||
+        (Math.abs(w - st.height) <= 0.02 && Math.abs(h - st.width) <= 0.02)
+      );
+      if (matchedSt) resolvedSubType = matchedSt.name;
+    }
+  }
+  if (!resolvedSubType || resolvedSubType === 'Khác') return '';
+  return (typeof getTigerSubTypeLabel === 'function') ? getTigerSubTypeLabel(resolvedSubType) : resolvedSubType;
+}
+
+function getItemDisplayName(item, opts) {
   if (!item) return '-';
   const raw = String(item.type || item.product_name || item.name || '-').trim();
   const sLower = raw.toLowerCase();
@@ -214,10 +235,11 @@ function getItemDisplayName(item) {
       .trim() || raw;
   }
 
-  if (item.subType && item.subType !== 'Khác') {
+  if (!opts || opts.includeSubType !== false) {
     const tl = formatted.toLowerCase();
-    if (tl.includes('logo indoor') && !formatted.includes('-') && typeof getTigerSubTypeLabel === 'function') {
-      return `${formatted} - ${getTigerSubTypeLabel(item.subType)}`;
+    if (tl.includes('logo indoor') && !formatted.includes('-')) {
+      const subLabel = getItemSubTypeLabel(item);
+      if (subLabel) return `${formatted} - ${subLabel}`;
     }
   }
   return formatted;
