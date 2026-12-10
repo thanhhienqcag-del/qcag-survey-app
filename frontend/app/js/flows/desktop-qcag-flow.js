@@ -3718,6 +3718,19 @@ async function qcagDesktopDeleteRequest(backendId) {
   }
 }
 
+// Hàng đợi tuần tự theo từng request để chống race condition giữa PATCH sửa hạng mục và PATCH Đã chỉnh sửa/Hoàn thành
+const _qcagRequestPersistChains = new Map();
+function _qcagEnqueueRequestPersist(reqId, taskFn) {
+  const key = String(reqId || '_global');
+  const prev = _qcagRequestPersistChains.get(key) || Promise.resolve();
+  const next = prev.catch(() => {}).then(() => taskFn());
+  _qcagRequestPersistChains.set(key, next);
+  next.finally(() => {
+    if (_qcagRequestPersistChains.get(key) === next) _qcagRequestPersistChains.delete(key);
+  });
+  return next;
+}
+
 async function qcagDesktopPersistRequest(updated, successMsg, skipRerender) {
   if (!updated) return false;
 
@@ -3775,7 +3788,9 @@ async function qcagDesktopPersistRequest(updated, successMsg, skipRerender) {
       delete patchToSend.processed_at;
       delete patchToSend._isExplicitStatusConfirm;
 
-      const isPending = (baseSnapshot && qcagDesktopIsPendingEditRequest(baseSnapshot)) || qcagDesktopIsPendingEditRequest(updated);
+      const updatedStatusLower = String(updated && updated.status || '').toLowerCase();
+      const updatedAlreadyDone = ['done', 'completed', 'processed', 'quoted'].includes(updatedStatusLower) && !qcagDesktopIsPendingEditRequest(updated);
+      const isPending = !updatedAlreadyDone && ((baseSnapshot && qcagDesktopIsPendingEditRequest(baseSnapshot)) || qcagDesktopIsPendingEditRequest(updated));
       if (isPending) {
         // Đang trong tiến trình chỉnh sửa: BẮT BUỘC giữ vững cờ pending_edit và status = 'processing',
         // không gửi editingRequestedAt từ đồng hồ client (tránh ghi đè timestamp chuẩn server)
@@ -3821,7 +3836,10 @@ async function qcagDesktopPersistRequest(updated, successMsg, skipRerender) {
         delete patchToSend.items;
       }
     }
-    const result = await window.dataSdk.update(patchToSend);
+    const result = await _qcagEnqueueRequestPersist(
+      patchToSend.__backendId || patchToSend.id || patchToSend.tkCode,
+      () => window.dataSdk.update(patchToSend)
+    );
     if (!result.isOk) {
       showToast('Không thể cập nhật request');
       return false;
@@ -4270,6 +4288,10 @@ function qcagDesktopRefreshMQInPlace(updatedRequest) {
             } else if (!displayBadge.hasEditDot && existingDot) {
               existingDot.remove();
             }
+          }
+          // Khi chuyển sang Hoàn thành -> gỡ ngay tag chờ/SỬA và nút xóa trên thẻ danh sách bên trái
+          if (displayBadge.cls === 'done') {
+            cardEl.querySelectorAll('.qcag-wait-badge, .qcag-delete-btn').forEach(el => el.remove());
           }
         }
       }
@@ -6840,6 +6862,9 @@ async function qcagDesktopMarkProcessed() {
       isEditPending: false,
       editingRequestedAt: null,
       editing_requested_at: null,
+      _mqReplacedDuringEdit: false,
+      _pendingNewMqUrl: null,
+      _originalDesignImagesBeforeEdit: null,
       productionApprovalStatus: 'approved',
       production_approval_status: 'approved'
     };
@@ -6889,9 +6914,22 @@ async function qcagDesktopMarkProcessed() {
     if (idxAll !== -1) allRequests[idxAll] = updated;
     currentDetailRequest = updated;
     _qcagDesktopFullRequestCache[updated.__backendId] = updated;
-    // GIỮ NGUYÊN _qcagDesktopOpenRequestSnapshot lúc mở thẻ:
-    // Tuyệt đối không ghi đè snapshot ở đây để thẻ không bị tự ý biến mất khỏi tab "Đang xử lý".
-    // Thẻ sẽ giữ nguyên vị trí trong danh sách với badge "Hoàn thành" cho đến khi user bấm chọn thẻ khác!
+    // Cập nhật sạch cờ chỉnh sửa trên snapshot (chỉ giữ nguyên vị trí thẻ cho đến khi chọn thẻ khác, tuyệt đối không giữ pending_edit cũ)
+    if (_qcagDesktopOpenRequestSnapshot && _qcagDesktopOpenRequestSnapshot.__backendId === updated.__backendId) {
+      _qcagDesktopOpenRequestSnapshot = Object.assign({}, _qcagDesktopOpenRequestSnapshot, {
+        subStatus: null,
+        sub_status: null,
+        hasEditRequest: false,
+        isEditPending: false,
+        editingRequestedAt: null,
+        editing_requested_at: null,
+        _mqReplacedDuringEdit: false,
+        _pendingNewMqUrl: null,
+        _originalDesignImagesBeforeEdit: null,
+        designImages: updated.designImages,
+        designFilename: updated.designFilename
+      });
+    }
     _qcagRequestsVersion += 1;
     _qcagRequestCodeCache.version = 0;
 
@@ -6913,9 +6951,12 @@ async function qcagDesktopMarkProcessed() {
     const actionLabel = isPendingEdit ? 'Đã chỉnh sửa MQ' : 'Đã hoàn thành MQ';
     showToast(actionLabel, 'done', 2500);
 
-    // Persist: gửi slim PATCH payload lên backend
+    // Persist: gửi slim PATCH payload lên backend theo đúng hàng đợi tuần tự (chống race condition sau khi sửa hạng mục)
     if (window.dataSdk) {
-      const result = await window.dataSdk.update(patchPayload);
+      const result = await _qcagEnqueueRequestPersist(
+        patchPayload.__backendId || currentDetailRequest.id || currentDetailRequest.tkCode,
+        () => window.dataSdk.update(patchPayload)
+      );
       if (!result || !result.isOk) {
         showToast('Không thể cập nhật yêu cầu lên hệ thống', 'error');
         // Rollback optimistic update on failure

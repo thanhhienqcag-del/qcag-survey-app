@@ -5391,6 +5391,10 @@ async function handleCreateRequestNote(req, res) {
                 UPDATE requests 
                 SET editing_requested_at = NULL,
                     sub_status = CASE WHEN sub_status IN ('pending_edit', 'pending-edit', 'edit_requested', 'request-edit') THEN NULL ELSE sub_status END,
+                    status = CASE
+                        WHEN status = 'processing' AND EXISTS (SELECT 1 FROM designs d WHERE d.request_tk_code = requests.tk_code) THEN 'done'
+                        ELSE status
+                    END,
                     updated_at = NOW() 
                 WHERE tk_code = ? OR id = ?
             `, [tkCode, tkCode]).catch(() => {});
