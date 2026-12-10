@@ -5244,13 +5244,17 @@ async function submitEditRequest() {
     }
   };
 
-  if (window.dataSdk) {
+  if (noteSavedViaApi) {
+    // POST /notes (edit-request) đã cập nhật nguyên tử requests (status='processing', sub_status='pending_edit', editing_requested_at=NOW())
+    // và design_tasks ở Backend -> không gọi thêm PATCH thừa để tránh báo lỗi giả & tiết kiệm request
+    handlePostSuccess(null);
+  } else if (window.dataSdk) {
     const result = await window.dataSdk.update(updated);
-    if (result.isOk) {
+    if (result && result.isOk) {
       handlePostSuccess(result.data || null);
     } else {
       hideLoadingOverlay();
-      showToast('Lỗi gửi yêu cầu');
+      showToast('Lỗi gửi yêu cầu, vui lòng thử lại', 'error');
     }
   } else {
     handlePostSuccess(null);
