@@ -6509,7 +6509,6 @@ app.patch('/api/ks/requests/:id', async (req, res) => {
                                 UPDATE assets SET url = ?
                                 WHERE owner_type = 'quotation' AND owner_code = ? AND category IN ('design', 'maquette')
                             `, [cleanMqUrl, qCode]);
-                            await pool.query(`UPDATE quotations SET updated_at = NOW() WHERE quote_code = ?`, [qCode]);
                         }
                         if (linkedQuotes && linkedQuotes.length > 0) {
                             wsInvalidate('quotations', { action: 'update', tk_code: tkCode });
