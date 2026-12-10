@@ -187,7 +187,11 @@ function getItemSubTypeLabel(item) {
     }
   }
   if (!resolvedSubType || resolvedSubType === 'Khác') return '';
-  return (typeof getTigerSubTypeLabel === 'function') ? getTigerSubTypeLabel(resolvedSubType) : resolvedSubType;
+  let label = (typeof getTigerSubTypeLabel === 'function') ? getTigerSubTypeLabel(resolvedSubType) : resolvedSubType;
+  if (/suqare\s*flat|square\s*flat/i.test(label)) {
+    label = 'Treo tường - 1 mặt';
+  }
+  return label;
 }
 
 function getItemDisplayName(item, opts) {

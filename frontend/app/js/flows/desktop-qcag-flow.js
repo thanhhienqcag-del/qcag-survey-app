@@ -4843,11 +4843,11 @@ function qcagDesktopBuildItemsHtml(items, canManageItems = false, request = null
 
     const itemMainName = getItemDisplayName(item, { includeSubType: false });
     const itemSubLabel = typeof getItemSubTypeLabel === 'function' ? getItemSubTypeLabel(item) : '';
-    const itemSubHtml = itemSubLabel ? `<div class="text-[11px] font-normal text-slate-500 dark:text-slate-400 leading-tight mt-0.5">${escapeHtml(itemSubLabel)}</div>` : '';
+    const itemSubHtml = itemSubLabel ? `<div class="text-[11px] font-normal text-slate-500 dark:text-slate-400 leading-tight mt-0.5 whitespace-nowrap truncate" title="${escapeHtml(itemSubLabel)}">${escapeHtml(itemSubLabel)}</div>` : '';
 
     return `<div class="qcag-items-row">
           <div class="qcag-stt-cell"><div class="qcag-stt-num">${idx + 1}</div><div class="qcag-stt-badges">${badgesHtml}</div></div>
-          <div class="qcag-item-type ${typeClass}"><div class="qcag-cell-val">${escapeHtml(itemMainName)}</div>${itemSubHtml}${typeSubnote}</div>
+          <div class="qcag-item-type ${typeClass}" style="min-width:0;"><div class="qcag-cell-val">${escapeHtml(itemMainName)}</div>${itemSubHtml}${typeSubnote}</div>
           <div class="qcag-col-action"><div class="qcag-cell-val">${escapeHtml(!isOther ? (item.action || '-') : '-')}</div>${actionSubnote}</div>
           <div class="qcag-col-brand"><div class="qcag-cell-val"><span class="qcag-brand-badge ${isOther ? 'brand-default' : brandClass}">${escapeHtml(!isOther ? (item.brand || '-') : '-')}</span></div>${brandSubnote}</div>
           <div class="qcag-col-size"><div class="qcag-cell-val"><span class="qcag-size-val">${sizeHtml}${sizeExtraNote}</span></div>${sizeSubnote}</div>
