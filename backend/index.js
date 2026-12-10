@@ -6482,6 +6482,41 @@ app.patch('/api/ks/requests/:id', async (req, res) => {
                                 ELSE designs.updated_at 
                             END
                     `, [dsgId, tkCode, latestImg.trim(), filenameVal, desId, editorVal, isExplicitDesignSave, isExplicitDesignSave]);
+
+                    // Đồng bộ tức thì ảnh MQ mới nhất sang assets của Request & Báo giá App 1 liên kết theo sợi chỉ đỏ tk_code
+                    try {
+                        const cleanMqUrl = latestImg.trim();
+                        await pool.query(`
+                            INSERT INTO assets (id, owner_type, owner_code, category, url, sort_order, created_at)
+                            VALUES (?, 'request', ?, 'design', ?, 1, NOW())
+                            ON CONFLICT (id) DO UPDATE SET url = EXCLUDED.url
+                        `, [`ast_${tkCode}_mq_1`, tkCode, cleanMqUrl]);
+
+                        const [linkedQuotes] = await pool.query(`
+                            SELECT quote_code FROM quotations
+                            WHERE (tk_code = ? OR request_tk_code = ?)
+                              AND COALESCE(is_deleted, false) = false
+                        `, [tkCode, tkCode]);
+                        for (const lq of (linkedQuotes || [])) {
+                            if (!lq || !lq.quote_code) continue;
+                            const qCode = String(lq.quote_code).trim();
+                            await pool.query(`
+                                INSERT INTO assets (id, owner_type, owner_code, category, url, sort_order, created_at)
+                                VALUES (?, 'quotation', ?, 'design', ?, 1, NOW())
+                                ON CONFLICT (id) DO UPDATE SET url = EXCLUDED.url
+                            `, [`ast_${qCode}_mq_1`, qCode, cleanMqUrl]);
+                            await pool.query(`
+                                UPDATE assets SET url = ?
+                                WHERE owner_type = 'quotation' AND owner_code = ? AND category IN ('design', 'maquette')
+                            `, [cleanMqUrl, qCode]);
+                            await pool.query(`UPDATE quotations SET updated_at = NOW() WHERE quote_code = ?`, [qCode]);
+                        }
+                        if (linkedQuotes && linkedQuotes.length > 0) {
+                            wsInvalidate('quotations', { action: 'update', tk_code: tkCode });
+                        }
+                    } catch (syncMqErr) {
+                        console.warn('[PATCH /api/ks/requests] MQ->App1 sync warning:', syncMqErr && syncMqErr.message);
+                    }
                 }
             }
         } else if ('designFilename' in b && b.designFilename) {
