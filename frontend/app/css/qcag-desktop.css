@@ -1183,15 +1183,13 @@
     background: rgba(59,130,246,0.06);
   }
 
-  /* Chấm tròn màu cam dưới badge "Chờ thiết kế" khi chưa có MQ nhưng Sale có yêu cầu chỉnh sửa */
+  /* Chấm tròn màu cam bên trái badge "Chờ thiết kế" khi chưa có MQ nhưng Sale có yêu cầu chỉnh sửa */
   .qcag-edit-req-dot {
     display: inline-block;
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
     border-radius: 9999px;
     background-color: #f97316;
-    margin-right: 4px;
-    margin-top: 2px;
     flex-shrink: 0;
   }
   .theme-dark .qcag-edit-req-dot,
