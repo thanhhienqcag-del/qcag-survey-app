@@ -6509,6 +6509,10 @@ app.patch('/api/ks/requests/:id', async (req, res) => {
                                 UPDATE assets SET url = ?
                                 WHERE owner_type = 'quotation' AND owner_code = ? AND category IN ('design', 'maquette')
                             `, [cleanMqUrl, qCode]);
+                            // Cập nhật quotations.updated_at để App 1 delta sync/IndexedDB kéo ngay ảnh MQ mới,
+                            // đồng thời giữ designs.updated_at lớn hơn 1 giây để GET /design-tasks luôn hiện Task Chờ Báo Giá
+                            await pool.query(`UPDATE quotations SET updated_at = NOW() WHERE quote_code = ?`, [qCode]);
+                            await pool.query(`UPDATE designs SET updated_at = NOW() + INTERVAL '1 second' WHERE request_tk_code = ?`, [tkCode]);
                         }
                         if (linkedQuotes && linkedQuotes.length > 0) {
                             wsInvalidate('quotations', { action: 'update', tk_code: tkCode });
