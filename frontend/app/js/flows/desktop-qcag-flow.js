@@ -4850,7 +4850,7 @@ function qcagDesktopBuildItemsHtml(items, canManageItems = false, request = null
           <div class="qcag-item-type ${typeClass}" style="min-width:0;"><div class="qcag-cell-val">${escapeHtml(itemMainName)}</div>${itemSubHtml}${typeSubnote}</div>
           <div class="qcag-col-action"><div class="qcag-cell-val">${escapeHtml(!isOther ? (item.action || '-') : '-')}</div>${actionSubnote}</div>
           <div class="qcag-col-brand"><div class="qcag-cell-val"><span class="qcag-brand-badge ${isOther ? 'brand-default' : brandClass}">${escapeHtml(!isOther ? (item.brand || '-') : '-')}</span></div>${brandSubnote}</div>
-          <div class="qcag-col-size"><div class="qcag-cell-val"><span class="qcag-size-val">${sizeHtml}${sizeExtraNote}</span></div>${sizeSubnote}</div>
+          <div class="qcag-col-size"><div class="qcag-cell-val"><span class="qcag-size-val">${sizeHtml}</span></div>${sizeExtraNote}${sizeSubnote}</div>
           <div class="qcag-col-poles"><div class="qcag-cell-val">${escapeHtml(poles)}</div></div>
           <div class="qcag-col-req"><div class="qcag-cell-val qcag-cell-val--wrap" title="${escapeHtml(requestText)}"><span>${escapeHtml(requestText)}</span></div></div>
           ${actionCell}

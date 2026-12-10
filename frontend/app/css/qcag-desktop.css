@@ -1118,7 +1118,8 @@
 .qcag-survey-actions .btn.primary { background:#111827; color:#fff; border-color:#111827; }
 
 .qcag-survey-size-note {
-  font-size: 9px;
+  font-size: 10.5px;
+  line-height: 1.25;
   color: #9ca3af;
   margin-top: 2px;
   white-space: nowrap;
