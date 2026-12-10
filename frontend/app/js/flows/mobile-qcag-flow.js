@@ -660,7 +660,7 @@
         '    <div class="qcag-mobile-outlet truncate mr-2">' + escapeHtml(outletName) + '</div>',
         '    <div class="flex flex-col items-end gap-1 flex-shrink-0">',
         '      <span class="qcag-mobile-badge ' + escapeHtml(badge.cls || '') + '">' + escapeHtml(badge.label || '-') + '</span>',
-        (badge.hasEditDot ? '      <span class="qcag-edit-req-dot" title="Có yêu cầu chỉnh sửa từ Sale"></span>' : ''),
+        (badge.hasEditDot ? '      <span class="qcag-edit-req-dot" style="display:inline-block;width:9px;height:9px;border-radius:9999px;background-color:#f97316;margin-right:4px;margin-top:2px;flex-shrink:0;" title="Có yêu cầu chỉnh sửa từ Sale"></span>' : ''),
         '    </div>',
         '  </div>',
         '  <div class="qcag-mobile-code-row">Mã TK: <strong>' + escapeHtml(code) + '</strong> · Outlet: <strong>' + escapeHtml(outletCode) + '</strong>' + (region ? ' · <span class="text-slate-400">' + escapeHtml(region) + '</span>' : '') + '</div>',

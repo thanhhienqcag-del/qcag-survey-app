@@ -3283,7 +3283,7 @@ function renderQCAGDesktopList(forceRebuild = false) {
           <div class="qcag-request-item-top">
             <div class="qcag-request-name">${escapeHtml(String(req.outletName || '-').toUpperCase())}${qcagIsMenuWallRequest(req) ? ' <span class="qcag-menu-wall-tag" style="background:rgba(245,158,11,0.18);color:#f59e0b;border:1px solid rgba(245,158,11,0.4);font-size:10px;padding:1px 6px;border-radius:4px;font-weight:700;letter-spacing:0.3px;vertical-align:middle;margin-left:4px;">MENU WALL</span>' : ''}</div>
             <div class="flex flex-col items-end gap-1">
-              ${isTaskMode ? (chkBadgeHtml || '') : `<span class="qcag-status-badge ${displayBadge.cls}">${displayBadge.label}</span>${displayBadge.hasEditDot ? '<span class="qcag-edit-req-dot" title="Có yêu cầu chỉnh sửa từ Sale"></span>' : ''}`}
+              ${isTaskMode ? (chkBadgeHtml || '') : `<span class="qcag-status-badge ${displayBadge.cls}">${displayBadge.label}</span>${displayBadge.hasEditDot ? '<span class="qcag-edit-req-dot" style="display:inline-block;width:9px;height:9px;border-radius:9999px;background-color:#f97316;margin-right:4px;margin-top:2px;flex-shrink:0;" title="Có yêu cầu chỉnh sửa từ Sale"></span>' : ''}`}
               ${isTaskMode ? (saleApprBadgeHtml || '') : ''}
               ${req.deleteRequested ? `<span class="qcag-status-badge badge-del-pending" style="background:rgba(239,68,68,0.15);color:#f87171;border:1px solid rgba(239,68,68,0.35);font-size:10px;padding:1px 6px;display:inline-flex;align-items:center;gap:3px;" title="Sale Heineken đang xin xóa khảo sát"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>Chờ xóa</span>` : ''}
             </div>
@@ -4264,6 +4264,7 @@ function qcagDesktopRefreshMQInPlace(updatedRequest) {
             if (displayBadge.hasEditDot && !existingDot) {
               const dot = document.createElement('span');
               dot.className = 'qcag-edit-req-dot';
+              dot.style.cssText = 'display:inline-block;width:9px;height:9px;border-radius:9999px;background-color:#f97316;margin-right:4px;margin-top:2px;flex-shrink:0;';
               dot.title = 'Có yêu cầu chỉnh sửa từ Sale';
               badgeContainer.insertAdjacentElement('afterend', dot);
             } else if (!displayBadge.hasEditDot && existingDot) {
@@ -6251,6 +6252,7 @@ async function openQCAGDesktopRequest(id, keepPendingComment, forceRerender) {
             if (newBadge.hasEditDot && !existingDot) {
               const dot = document.createElement('span');
               dot.className = 'qcag-edit-req-dot';
+              dot.style.cssText = 'display:inline-block;width:9px;height:9px;border-radius:9999px;background-color:#f97316;margin-right:4px;margin-top:2px;flex-shrink:0;';
               dot.title = 'Có yêu cầu chỉnh sửa từ Sale';
               cardBadgeEl.insertAdjacentElement('afterend', dot);
             } else if (!newBadge.hasEditDot && existingDot) {
