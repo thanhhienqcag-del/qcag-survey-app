@@ -73,15 +73,32 @@ function loadAllRequestsFromStorage() {
 var _ksRecentNotifs = {};
 
 function _ksShowDesktopBanner(title, body, backendId, type) {
-  // Deduplicate notifications arriving within 4 seconds (e.g. SSE + Web Push concurrent events)
-  var key = (backendId || '') + ':' + (title || '') + ':' + (body || '');
+  // Chặn tuyệt đối toast khi chưa đăng nhập (tránh hiện ngoài màn hình login)
+  if (typeof _ksGetRealtimeViewerInfo === 'function') {
+    var _v = _ksGetRealtimeViewerInfo();
+    if (!_v || !_v.loggedIn) return;
+  }
+
+  // Chuẩn hóa ID chống trùng tuyệt đối giữa SSE & Web Push (kể cả khi 1 bên truyền tkCode, 1 bên truyền __backendId hoặc khác câu chữ)
+  var rawId = String(backendId || '').trim();
+  var canonicalId = rawId;
+  if (rawId && typeof allRequests !== 'undefined' && Array.isArray(allRequests)) {
+    var foundReq = allRequests.find(function (r) {
+      return r && (String(r.__backendId || '') === rawId || String(r.id || '') === rawId || String(r.tkCode || r.tk_code || '') === rawId);
+    });
+    if (foundReq) {
+      canonicalId = String(foundReq.tkCode || foundReq.tk_code || foundReq.__backendId || rawId).trim();
+    }
+  }
+  var normType = String(type || 'new').trim().toLowerCase();
+  var key = canonicalId ? (canonicalId + ':' + normType) : ((title || '') + ':' + (body || ''));
   var now = Date.now();
-  if (_ksRecentNotifs[key] && (now - _ksRecentNotifs[key] < 4000)) {
-    return; // Suppress duplicate toast
+  if (_ksRecentNotifs[key] && (now - _ksRecentNotifs[key] < 6000)) {
+    return; // Suppress duplicate toast within 6s
   }
   _ksRecentNotifs[key] = now;
   for (var k in _ksRecentNotifs) {
-    if (now - _ksRecentNotifs[k] > 10000) delete _ksRecentNotifs[k];
+    if (now - _ksRecentNotifs[k] > 15000) delete _ksRecentNotifs[k];
   }
 
   // Play notification sound (short soft beep via Web Audio API)
@@ -163,11 +180,72 @@ function _ksSnapshotKnownIds() {
   }
 }
 
-// ── Global SSE invalidation hook (called from data_sdk) ──────────────
+// ── Role & Ownership Guard for Realtime Toasts / Memory Patch ─────────
+function _ksGetRealtimeViewerInfo() {
+  var ses = null;
+  try {
+    if (typeof currentSession !== 'undefined' && currentSession) ses = currentSession;
+    else if (typeof window !== 'undefined' && window.currentSession) ses = window.currentSession;
+    if (!ses && typeof localStorage !== 'undefined') {
+      ses = JSON.parse(localStorage.getItem('ks_session') || 'null');
+    }
+  } catch (_) {}
+  if (!ses || typeof ses !== 'object') {
+    return { loggedIn: false, isInternalQcag: false, isSupervisorOrAsm: false, phone: '', saleCode: '', name: '', region: '' };
+  }
+  var role = String(ses.role || '').trim().toLowerCase();
+  var isInternalQcag = Boolean(
+    ses.is_internal === true ||
+    String(ses.company || '').trim().toUpperCase() === 'QCAG' ||
+    role === 'qcag' || role === 'admin' || role === 'operator' || role === 'design'
+  );
+  var isSupervisorOrAsm = !isInternalQcag && (role === 'ss' || role === 'se' || role === 'asm' || role === 'supervisor');
+  var phone = String(ses.phone || ses.salePhone || ses.userPhone || '').replace(/\D/g, '');
+  var saleCode = String(ses.saleCode || ses.sale_code || ses.userCode || ses.code || '').trim().toLowerCase();
+  var name = String(ses.saleName || ses.name || '').trim().toLowerCase();
+  var region = String(ses.region || ses.area || '').trim().toLowerCase();
+  return { loggedIn: true, isInternalQcag: isInternalQcag, isSupervisorOrAsm: isSupervisorOrAsm, phone: phone, saleCode: saleCode, name: name, region: region };
+}
+
+function _ksDoesRecordBelongToViewer(record, viewer) {
+  if (!viewer || !viewer.loggedIn) return false;
+  if (viewer.isInternalQcag) return true;
+  if (!record || typeof record !== 'object') return false;
+
+  var reqInfo = {};
+  try {
+    if (typeof record.requester === 'string' && record.requester.trim()) {
+      reqInfo = JSON.parse(record.requester);
+    } else if (record.requester && typeof record.requester === 'object') {
+      reqInfo = record.requester;
+    }
+  } catch (_) {}
+
+  var recCode = String(reqInfo.saleCode || reqInfo.sale_code || record.saleCode || record.sale_code || record.salesId || record.sales_id || '').trim().toLowerCase();
+  var recPhone = String(reqInfo.phone || reqInfo.salePhone || reqInfo.sale_phone || record.salePhone || record.sale_phone || record.phone || '').replace(/\D/g, '');
+
+  if (viewer.saleCode && recCode && viewer.saleCode === recCode) return true;
+  if (viewer.phone && recPhone) {
+    if (viewer.phone === recPhone) return true;
+    if (viewer.phone.length >= 9 && recPhone.length >= 9 && viewer.phone.slice(-9) === recPhone.slice(-9)) return true;
+  }
+
+  if (viewer.isSupervisorOrAsm) {
+    var recSs = String(reqInfo.ssName || reqInfo.ss_name || record.ssName || record.ss_name || '').trim().toLowerCase();
+    var recRegion = String(reqInfo.region || record.region || record.area || '').trim().toLowerCase();
+    if (viewer.name && recSs && recSs === viewer.name) return true;
+    if (viewer.region && recRegion && recRegion === viewer.region) return true;
+  }
+  return false;
+}
+
 // ── Global SSE invalidation hook (called from data_sdk) ──────────────
 // Detect new/warranty/edit requests, quote updates, and show desktop banner/toast instantly.
 window.__ksOnInvalidate = function (payload) {
   if (!payload) return;
+
+  var viewer = _ksGetRealtimeViewerInfo();
+  if (!viewer.loggedIn) return;
 
   var resType = String(payload.resource || '').toLowerCase();
   var evAction = String(payload.action || '').toLowerCase();
@@ -270,6 +348,7 @@ window.__ksOnInvalidate = function (payload) {
     // In-Place Memory Patch: Gắn ngay báo giá vào thẻ request tương ứng trong allRequests
     var tkMatch = targetTk || payload.tkCode;
     var qMatch = targetQuoteCode || payload.quote_code;
+    var matchedSaleQuoteReq = null;
     if (typeof allRequests !== 'undefined' && Array.isArray(allRequests) && (tkMatch || qMatch)) {
       var foundIdx = allRequests.findIndex(function (r) {
         if (!r) return false;
@@ -282,6 +361,7 @@ window.__ksOnInvalidate = function (payload) {
 
       if (foundIdx !== -1) {
         var reqObj = allRequests[foundIdx];
+        matchedSaleQuoteReq = reqObj;
         reqObj.quoteCode = qMatch || reqObj.quoteCode;
         if (totalAmt > 0) reqObj.totalAmount = totalAmt;
         reqObj.status = 'quoted';
@@ -350,6 +430,12 @@ window.__ksOnInvalidate = function (payload) {
       }
     }
 
+    // Nếu là Sale Heineken và báo giá này không thuộc request nào của Sale -> bỏ qua hoàn toàn (không tải, không hiện toast)
+    var quoteBelongsToViewer = viewer.isInternalQcag || Boolean(matchedSaleQuoteReq && _ksDoesRecordBelongToViewer(matchedSaleQuoteReq, viewer)) || _ksDoesRecordBelongToViewer(payload.data, viewer);
+    if (!quoteBelongsToViewer) {
+      return;
+    }
+
     // Tải đối soát nhắm mục tiêu tức thì qua B-Tree Index (< 10ms)
     if (typeof _fetchTargetedQuoteByTk === 'function' && (targetTk || targetQuoteCode)) {
       _fetchTargetedQuoteByTk(targetTk, targetQuoteCode).then(function (q) {
@@ -368,8 +454,9 @@ window.__ksOnInvalidate = function (payload) {
     if (payload.quote_ready) {
       var qOutlet = payload.outlet_name || (payload.data && (payload.data.outletName || payload.data.outletCode)) || 'Điểm bán';
       var qAmt = payload.amount_formatted ? (' — ' + payload.amount_formatted) : '';
-      if (typeof _ksShowDesktopBanner === 'function' && payload.data && payload.data.__backendId) {
-        _ksShowDesktopBanner('Đã có Báo Giá', 'Điểm bán ' + qOutlet + ' đã có báo giá' + qAmt, payload.data.__backendId, 'done');
+      var qTargetId = (matchedSaleQuoteReq && matchedSaleQuoteReq.__backendId) || (payload.data && payload.data.__backendId) || '';
+      if (typeof _ksShowDesktopBanner === 'function' && qTargetId) {
+        _ksShowDesktopBanner('Đã có Báo Giá', 'Điểm bán ' + qOutlet + ' đã có báo giá' + qAmt, qTargetId, 'done');
       } else if (typeof showToast === 'function') {
         showToast('Đã có Báo Giá • Điểm bán ' + qOutlet + ' đã có báo giá' + qAmt, 'done', 4000);
       }
@@ -396,7 +483,7 @@ window.__ksOnInvalidate = function (payload) {
                       /chỉnh\s+sửa|yêu\s+cầu\s+sửa/i.test(noteText) ||
                       (Array.isArray(note.editCategories) && note.editCategories.length > 0);
 
-      if (isEditReq && matchedReq) {
+      if (isEditReq && matchedReq && _ksDoesRecordBelongToViewer(matchedReq, viewer)) {
         matchedReq.editingRequestedAt = note.createdAt || new Date().toISOString();
         if (typeof _qcagDesktopFullRequestCache !== 'undefined') {
           if (matchedReq.__backendId && _qcagDesktopFullRequestCache[matchedReq.__backendId]) {
@@ -432,11 +519,16 @@ window.__ksOnInvalidate = function (payload) {
           if (typeof updateDesktopTaskBadge === 'function') updateDesktopTaskBadge();
         }
 
-        var oLabel = matchedReq.outletName || matchedReq.outletCode || 'Điểm bán';
-        if (typeof _ksShowDesktopBanner === 'function') {
-          _ksShowDesktopBanner('Yêu cầu chỉnh sửa MQ', 'Điểm bán ' + oLabel + ' yêu cầu chỉnh sửa thiết kế', matchedReq.__backendId || targetId, 'editing');
-        } else if (typeof showToast === 'function') {
-          showToast('Yêu cầu chỉnh sửa MQ • Điểm bán ' + oLabel + ' yêu cầu chỉnh sửa thiết kế', 'editing', 3500);
+        // Chỉ hiện toast "Yêu cầu chỉnh sửa MQ" cho QCAG nội bộ, hoặc cho chủ Sale khi chính QCAG yêu cầu sửa
+        var noteAuthorRole = String(note.authorRole || note.author_role || '').toLowerCase();
+        var shouldToastEdit = viewer.isInternalQcag || (noteAuthorRole === 'qcag');
+        if (shouldToastEdit) {
+          var oLabel = matchedReq.outletName || matchedReq.outletCode || 'Điểm bán';
+          if (typeof _ksShowDesktopBanner === 'function') {
+            _ksShowDesktopBanner('Yêu cầu chỉnh sửa MQ', 'Điểm bán ' + oLabel + ' yêu cầu chỉnh sửa thiết kế', matchedReq.__backendId || targetId, 'editing');
+          } else if (typeof showToast === 'function') {
+            showToast('Yêu cầu chỉnh sửa MQ • Điểm bán ' + oLabel + ' yêu cầu chỉnh sửa thiết kế', 'editing', 3500);
+          }
         }
       }
 
@@ -462,10 +554,16 @@ window.__ksOnInvalidate = function (payload) {
 
   // ── 1. Request mới (action: 'create'): Hiển thị thông báo + Hiện THẺ LẬP TỨC ──
   if (action === 'create' && !prev) {
-    if (type === 'warranty') {
-      _ksShowDesktopBanner('Yêu cầu bảo hành mới', 'Điểm bán ' + outletLabel, bid, 'warranty');
-    } else {
-      _ksShowDesktopBanner('Yêu cầu khảo sát mới', 'Điểm bán ' + outletLabel, bid, 'new');
+    // Chặn tuyệt đối rò rỉ dữ liệu & toast giữa các Sale: Sale chỉ nhận đúng request của chính mình (và không hiện toast tiếp nhận dành cho QCAG)
+    if (!viewer.isInternalQcag && !_ksDoesRecordBelongToViewer(data, viewer)) {
+      return;
+    }
+    if (viewer.isInternalQcag) {
+      if (type === 'warranty') {
+        _ksShowDesktopBanner('Yêu cầu bảo hành mới', 'Điểm bán ' + outletLabel, bid, 'warranty');
+      } else {
+        _ksShowDesktopBanner('Yêu cầu khảo sát mới', 'Điểm bán ' + outletLabel, bid, 'new');
+      }
     }
     // Cập nhật snapshot
     _ksKnownRequestIds[bid] = { status: data.status || '', editingRequestedAt: data.editingRequestedAt || null, designImages: data.designImages || '[]' };
@@ -523,11 +621,14 @@ window.__ksOnInvalidate = function (payload) {
 
   // Cập nhật request hiện hữu (action: 'update' hoặc khi data đầy đủ được kéo về)
   if (prev) {
-    // Editing requested (Sale asked for changes)
-    if (data.editingRequestedAt && !prev.editingRequestedAt) {
+    if (!viewer.isInternalQcag && !_ksDoesRecordBelongToViewer(data, viewer)) {
+      return;
+    }
+    // Editing requested (Sale asked for changes -> chỉ hiện toast cho QCAG nội bộ)
+    if (viewer.isInternalQcag && data.editingRequestedAt && !prev.editingRequestedAt) {
       _ksShowDesktopBanner('Yêu cầu chỉnh sửa MQ', 'Điểm bán ' + outletLabel + ' yêu cầu chỉnh sửa thiết kế', bid, 'editing');
     }
-    // QCAG completed MQ (status → done)
+    // QCAG completed MQ (status → done -> hiện cho QCAG hoặc đúng Sale chủ điểm bán)
     if (data.status === 'done' && prev.status !== 'done') {
       _ksShowDesktopBanner('MQ đã hoàn thành', 'Điểm bán ' + outletLabel + ' đã hoàn tất mẫu quảng cáo', bid, 'done');
     }

@@ -121,6 +121,15 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', function (event) {
     if (!event.data || event.data.type !== 'PUSH_RECEIVED') return;
     try {
+      // Chặn hoàn toàn toast từ Web Push khi chưa đăng nhập
+      if (typeof _ksGetRealtimeViewerInfo === 'function') {
+        const viewer = _ksGetRealtimeViewerInfo();
+        if (!viewer || !viewer.loggedIn) return;
+      } else {
+        const hasSession = Boolean((typeof window !== 'undefined' && window.currentSession) || localStorage.getItem('ks_session'));
+        if (!hasSession) return;
+      }
+
       const title = event.data.title || 'QCAG';
       const body  = event.data.body  || '';
       const data  = event.data.data  || {};
@@ -131,16 +140,23 @@ if ('serviceWorker' in navigator) {
       else if (lowTitle.includes('bảo hành')) type = 'warranty';
       else if (lowTitle.includes('hoàn thành') || lowTitle.includes('xong')) type = 'done';
 
-      // Route to unified floating toast with automatic deduplication
-      if (typeof _ksShowDesktopBanner === 'function') {
-        _ksShowDesktopBanner(title, body, backendId, type);
-      } else if (typeof showToast === 'function') {
-        showToast(title + (body ? '\n' + body : ''), 3000);
+      const isQuote = lowTitle.includes('báo giá') || lowTitle.includes('báo gia');
+      const handledByInvalidate = Boolean(
+        typeof window.__ksOnInvalidate === 'function' &&
+        (isQuote || type === 'editing' || ((type === 'new' || type === 'warranty') && backendId))
+      );
+
+      // Chỉ bật toast trực tiếp tại push.js nếu __ksOnInvalidate không xử lý sự kiện này (tránh tự gọi trùng 2 lần)
+      if (!handledByInvalidate) {
+        if (typeof _ksShowDesktopBanner === 'function') {
+          _ksShowDesktopBanner(title, body, backendId, type);
+        } else if (typeof showToast === 'function') {
+          showToast(title + (body ? '\n' + body : ''), 3000);
+        }
       }
 
-      // Kích hoạt ngay lập tức luồng SWR + In-Place DOM Patch qua __ksOnInvalidate
+      // Kích hoạt ngay lập tức luồng SWR + In-Place DOM Patch + kiểm tra quyền sở hữu qua __ksOnInvalidate
       if (typeof window.__ksOnInvalidate === 'function') {
-        const isQuote = lowTitle.includes('báo giá') || lowTitle.includes('báo gia');
         if (isQuote) {
           window.__ksOnInvalidate({
             resource: 'quotations',
