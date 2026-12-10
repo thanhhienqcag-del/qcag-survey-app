@@ -2639,7 +2639,10 @@ function getQCAGDesktopVisibleRequests() {
       r.id === _qcagDesktopCurrentId ||
       r.tkCode === _qcagDesktopCurrentId
     ));
-    const sortKey = (isCurrent && _qcagDesktopOpenRequestSnapshot)
+    // Nếu thẻ thực tế đã chuyển sang Chờ chỉnh sửa trong khi snapshot cũ vẫn là Hoàn thành -> luôn dùng bản live để không bị kẹt sai tab
+    const liveIsPendingEdit = qcagDesktopIsPendingEditRequest(r);
+    const snapIsPendingEdit = _qcagDesktopOpenRequestSnapshot ? qcagDesktopIsPendingEditRequest(_qcagDesktopOpenRequestSnapshot) : false;
+    const sortKey = (isCurrent && _qcagDesktopOpenRequestSnapshot && !(liveIsPendingEdit && !snapIsPendingEdit))
       ? _qcagDesktopOpenRequestSnapshot
       : r;
     return { actual: r, sortKey };
@@ -2917,6 +2920,9 @@ function qcagDesktopSetRegionFilter(region) {
 function qcagDesktopSetStatusFilter(status) {
   _qcagDesktopListPage = 0;
   _qcagDesktopStatusFilter = status || 'processing';
+  // Xóa thẻ đang mở và snapshot cũ TRƯỚC khi render danh sách để không lọc nhầm thẻ theo trạng thái trước khi đổi tab
+  _qcagDesktopCurrentId = null;
+  _qcagDesktopOpenRequestSnapshot = null;
   ['processing', 'done'].forEach(s => {
     const isActive = s === _qcagDesktopStatusFilter;
     const sideBtn = document.getElementById(`qcagStatus${s === 'processing' ? 'Processing' : 'Done'}`);
@@ -2928,7 +2934,6 @@ function qcagDesktopSetStatusFilter(status) {
 
   // When switching between status tabs, clear the currently shown detail
   // so the right-hand panel displays the placeholder until user selects
-  _qcagDesktopCurrentId = null;
   const detailEl = document.getElementById('qcagDesktopDetail');
   if (detailEl) detailEl.innerHTML = '<div class="qcag-detail-empty">Chọn một request để xem chi tiết và trao đổi với Sale Heineken</div>';
 }
