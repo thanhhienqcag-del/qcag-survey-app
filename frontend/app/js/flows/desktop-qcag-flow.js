@@ -6215,11 +6215,14 @@ async function openQCAGDesktopRequest(id, keepPendingComment, forceRerender) {
       if (!full || _qcagDesktopCurrentId !== id) return;
       currentDetailRequest = full;
       if (_qcagDesktopOpenRequestSnapshot && (_qcagDesktopOpenRequestSnapshot.__backendId === id || _qcagDesktopOpenRequestSnapshot.id === id || _qcagDesktopOpenRequestSnapshot.tkCode === id)) {
-        const isFinishedOrQuoted = ['quoted', 'done', 'completed', 'processed'].includes(String(full.status || '').toLowerCase());
-        const frozenStatus = isFinishedOrQuoted ? full.status : _qcagDesktopOpenRequestSnapshot.status;
-        const frozenEditing = isFinishedOrQuoted ? null : (full.editingRequestedAt ? _qcagDesktopOpenRequestSnapshot.editingRequestedAt : null);
+        const fullIsPendingEdit = qcagDesktopIsPendingEditRequest(full);
+        const isFinishedOrQuoted = !fullIsPendingEdit && ['quoted', 'done', 'completed', 'processed'].includes(String(full.status || '').toLowerCase());
+        const frozenStatus = (isFinishedOrQuoted || fullIsPendingEdit) ? full.status : _qcagDesktopOpenRequestSnapshot.status;
+        const frozenEditing = isFinishedOrQuoted ? null : (full.editingRequestedAt || _qcagDesktopOpenRequestSnapshot.editingRequestedAt || null);
         _qcagDesktopOpenRequestSnapshot = Object.assign({}, full, {
           status: frozenStatus,
+          subStatus: fullIsPendingEdit ? 'pending_edit' : full.subStatus,
+          sub_status: fullIsPendingEdit ? 'pending_edit' : full.sub_status,
           editingRequestedAt: frozenEditing
         });
       }
@@ -6265,6 +6268,18 @@ async function openQCAGDesktopRequest(id, keepPendingComment, forceRerender) {
           inAll.hasPendingSurvey = stillNeedsSurvey;
           inAll.has_pending_survey = stillNeedsSurvey;
           if (full.items) inAll.items = full.items;
+          if (full.comments) inAll.comments = full.comments;
+          if (qcagDesktopIsPendingEditRequest(full)) {
+            inAll.status = 'processing';
+            inAll.subStatus = 'pending_edit';
+            inAll.sub_status = 'pending_edit';
+            inAll.hasEditRequest = true;
+            inAll.isEditPending = true;
+            if (full.editingRequestedAt || full.editing_requested_at) {
+              inAll.editingRequestedAt = full.editingRequestedAt || full.editing_requested_at;
+              inAll.editing_requested_at = inAll.editingRequestedAt;
+            }
+          }
           if (typeof assignStandardTags === 'function') inAll.standardTags = assignStandardTags(inAll);
         }
       }

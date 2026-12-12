@@ -3510,7 +3510,7 @@ const KS_REQUESTS_SELECT_SQL = `
             OR COALESCE(r.editing_requested_at, n_edit.created_at) > n_res.created_at
             OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at)
           )
-        ) THEN COALESCE(NULLIF(r.sub_status, ''), 'pending_edit')::varchar(32)
+        ) THEN 'pending_edit'::varchar(32)
         WHEN (COALESCE(r.status, '') IN ('done', 'completed', 'quoted', 'processed') OR (q_lat.quote_code IS NOT NULL AND q_lat.quote_code <> ''))
         THEN NULL::varchar(32)
         ELSE r.sub_status::varchar(32)
@@ -3764,7 +3764,7 @@ const KS_REQUESTS_LITE_SQL = `
             OR COALESCE(r.editing_requested_at, n_edit.created_at) > n_res.created_at
             OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at)
           )
-        ) THEN COALESCE(NULLIF(r.sub_status, ''), 'pending_edit')::varchar(32)
+        ) THEN 'pending_edit'::varchar(32)
         WHEN (COALESCE(r.status, '') IN ('done', 'completed', 'quoted', 'processed') OR (q_lat.quote_code IS NOT NULL AND q_lat.quote_code <> ''))
         THEN NULL::varchar(32)
         ELSE r.sub_status::varchar(32)
@@ -4785,7 +4785,7 @@ async function getRequestDetailDirect(idOrTkCode) {
                   OR COALESCE(r.editing_requested_at, n_edit.created_at) > n_res.created_at
                   OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at)
                 )
-              ) THEN COALESCE(NULLIF(r.sub_status, ''), 'pending_edit')::varchar(32)
+              ) THEN 'pending_edit'::varchar(32)
               WHEN (COALESCE(r.status, '') IN ('done', 'completed', 'quoted', 'processed') OR (q_lat.quote_code IS NOT NULL AND q_lat.quote_code <> ''))
               THEN NULL::varchar(32)
               ELSE r.sub_status::varchar(32)
@@ -4802,7 +4802,7 @@ async function getRequestDetailDirect(idOrTkCode) {
                   OR COALESCE(r.editing_requested_at, n_edit.created_at) > n_res.created_at
                   OR (n_edit.created_at IS NOT NULL AND n_edit.created_at > n_res.created_at)
                 )
-              ) THEN COALESCE(NULLIF(r.sub_status, ''), 'pending_edit')::varchar(32)
+              ) THEN 'pending_edit'::varchar(32)
               WHEN (COALESCE(r.status, '') IN ('done', 'completed', 'quoted', 'processed') OR (q_lat.quote_code IS NOT NULL AND q_lat.quote_code <> ''))
               THEN NULL::varchar(32)
               ELSE r.sub_status::varchar(32)
