@@ -7445,14 +7445,6 @@ app.get(['/api/ks/requests/production-approvals', '/production-approvals'], asyn
                         FROM notes
                         WHERE note_type IN ('edit-request', 'edit_request')
                         ORDER BY ref_id, created_at DESC
-                    ),
-                    latest_edit_res AS (
-                        SELECT DISTINCT ON (ref_id)
-                            ref_id,
-                            created_at
-                        FROM notes
-                        WHERE note_type = 'edit-resolved'
-                        ORDER BY ref_id, created_at DESC
                     )
                     SELECT 
                         e.ref_id,
@@ -7460,25 +7452,27 @@ app.get(['/api/ks/requests/production-approvals', '/production-approvals'], asyn
                         e.author_name,
                         e.created_at,
                         q.quote_code,
-                        q.request_tk_code,
+                        COALESCE(q.request_tk_code, q.tk_code) AS request_tk_code,
                         COALESCE(o.code, '') AS outlet_code
                     FROM latest_edit_req e
-                    LEFT JOIN quotations q ON (q.quote_code = e.ref_id OR q.request_tk_code = e.ref_id)
+                    LEFT JOIN quotations q ON (q.quote_code = e.ref_id OR q.request_tk_code = e.ref_id OR q.tk_code = e.ref_id)
                     LEFT JOIN outlets o ON q.outlet_id = o.id
-                    LEFT JOIN latest_edit_res r ON (
-                        r.ref_id = e.ref_id 
-                        OR (q.request_tk_code IS NOT NULL AND r.ref_id = q.request_tk_code)
-                        OR (q.quote_code IS NOT NULL AND r.ref_id = q.quote_code)
-                    )
+                    LEFT JOIN LATERAL (
+                        SELECT MAX(n.created_at) AS latest_res_at
+                        FROM notes n
+                        WHERE n.note_type IN ('edit-resolved', 'edit-done')
+                          AND n.ref_id IN (e.ref_id, q.request_tk_code, q.tk_code, q.quote_code)
+                    ) r_lat ON true
                     LEFT JOIN LATERAL (
                         SELECT COALESCE(d.updated_at, d.created_at) AS design_effective_at
                         FROM designs d
                         WHERE (q.request_tk_code IS NOT NULL AND d.request_tk_code = q.request_tk_code)
+                           OR (q.tk_code IS NOT NULL AND d.request_tk_code = q.tk_code)
                            OR d.request_tk_code = e.ref_id
                         ORDER BY COALESCE(d.updated_at, d.created_at) DESC
                         LIMIT 1
                     ) d_lat ON true
-                    WHERE (r.created_at IS NULL OR r.created_at < e.created_at)
+                    WHERE (r_lat.latest_res_at IS NULL OR r_lat.latest_res_at < e.created_at)
                       AND (d_lat.design_effective_at IS NULL OR d_lat.design_effective_at < e.created_at)
                 `);
 
