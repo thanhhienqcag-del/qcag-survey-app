@@ -1559,25 +1559,28 @@ async function submitNewRequest() {
       const rawMsg = (result && result.message) || 'Lỗi tạo yêu cầu';
       showToast(rawMsg);
 
-      // Nếu lỗi từ server là do trùng yêu cầu/báo giá chưa ra đơn: Bật Modal ngay và clear mã outlet!
+      // Nếu lỗi từ server là do trùng yêu cầu/báo giá chưa ra đơn: Bật Modal ngay và đưa về Tab 1!
       const msgLower = String(rawMsg).toLowerCase();
       if (msgLower.includes('đang có yêu cầu') || msgLower.includes('đang có báo giá') || msgLower.includes('chưa xuất đơn hàng') || msgLower.includes('chưa ra đơn')) {
         try {
-          if (typeof checkOutletDuplicate === 'function') {
-            await checkOutletDuplicate();
-          }
-          if (typeof duplicateOutletState !== 'undefined' && duplicateOutletState && typeof showDuplicateOutletModal === 'function') {
-            showDuplicateOutletModal(duplicateOutletState.allPending || duplicateOutletState.existingRequests);
-          }
           if (typeof switchTab === 'function') {
             switchTab(1);
           }
-          const ocEl = document.getElementById('outletCode');
-          if (ocEl) ocEl.value = '';
-          if (typeof renderOutletCodeStatusBox === 'function') renderOutletCodeStatusBox('clear');
-          duplicateOutletState = null;
-          userConfirmedNewForOutlet = false;
-          window._lastCheckedOutletCode = '';
+          if (typeof checkOutletDuplicate === 'function') {
+            await checkOutletDuplicate();
+          }
+          const hasDupModal = typeof duplicateOutletState !== 'undefined' && duplicateOutletState && typeof showDuplicateOutletModal === 'function';
+          const hasOtherModal = typeof otherOutletState !== 'undefined' && otherOutletState;
+          if (hasDupModal) {
+            showDuplicateOutletModal(duplicateOutletState.allPending || duplicateOutletState.existingRequests);
+          } else if (!hasOtherModal) {
+            const ocEl = document.getElementById('outletCode');
+            if (ocEl) ocEl.value = '';
+            if (typeof renderOutletCodeStatusBox === 'function') renderOutletCodeStatusBox('clear');
+            duplicateOutletState = null;
+            userConfirmedNewForOutlet = false;
+            window._lastCheckedOutletCode = '';
+          }
         } catch (e) {}
       }
     }
@@ -1951,7 +1954,7 @@ async function checkOutletDuplicate() {
     const base = resolveApp2BackendUrl();
     const res = await fetch(`${base}/api/outlets/${encodeURIComponent(code)}/lock-state`, {
       signal: _outletDuplicateAbortController.signal,
-      headers: { 'Cache-Control': 'no-cache, no-store' }
+      cache: 'no-store'
     });
 
     if (currentSeq !== _outletDuplicateSeq) return null;

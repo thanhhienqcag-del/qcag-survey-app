@@ -308,7 +308,7 @@ app.use(compression());
 app.use(cors({
     origin: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'If-None-Match'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'If-None-Match', 'Cache-Control', 'Pragma'],
 }));
 app.use(express.json({ limit: '25mb' }));
 
@@ -317,7 +317,7 @@ app.use((req, res, next) => {
     try {
         if (!res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Access-Control-Allow-Origin', '*');
         if (!res.getHeader('Access-Control-Allow-Methods')) res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-        if (!res.getHeader('Access-Control-Allow-Headers')) res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, If-None-Match');
+        if (!res.getHeader('Access-Control-Allow-Headers')) res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, If-None-Match, Cache-Control, Pragma');
         
         // Cache static assets (CSV ward mappings, images, fonts) for 1 year
         const url = String(req.url || '').toLowerCase();
@@ -8047,7 +8047,7 @@ app.use((err, req, res, next) => {
         if (!res.headersSent) {
             res.setHeader('Access-Control-Allow-Origin', '*');
             res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-            res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+            res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, If-None-Match, Cache-Control, Pragma');
             res.status(500).json({ ok: false, error: 'internal_error' });
         } else {
             try { res.end(); } catch (_) { }
