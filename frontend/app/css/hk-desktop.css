@@ -4572,6 +4572,13 @@ html:not(.theme-dark):not([data-theme="dark"]) .hk-orders-table-wrap {
     position: relative !important;
   }
 
+  /* Kéo dài khung Tạo Yêu Cầu Mới trên Desktop Heineken phủ kín chiều cao màn hình (giữ lề trên/dưới 20px) */
+  #newRequestScreen:not(.hidden) {
+    height: calc(100vh - 40px) !important;
+    min-height: calc(100vh - 40px) !important;
+    max-height: calc(100vh - 40px) !important;
+  }
+
   /* Header of Forms */
   #newRequestScreen>div:first-child,
   #warrantyScreen>div:first-child {
