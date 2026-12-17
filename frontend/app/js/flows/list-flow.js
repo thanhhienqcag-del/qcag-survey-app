@@ -536,6 +536,21 @@ function clearHkDesktopSearch() {
   renderRequestList();
 }
 
+function _getHkProjectInfo(req) {
+  if (!req) return null;
+  const pt = String(req.projectType || req.project_type || '').trim().toLowerCase();
+  if (!pt || pt === 'signage' || pt === 'default') return null;
+  const rawName = String(req.projectName || req.project_name || '').trim()
+    || (pt === 'menu_wall' ? 'Menu Wall' : pt === 'led_logo_stock' ? 'LED Logo Stock' : pt);
+  const cleanName = rawName.replace(/^dự\s*án\s+/i, '').trim() || rawName;
+  const rawColor = String(req.projectColor || req.project_color || '').trim().toLowerCase()
+    || (pt === 'menu_wall' ? 'amber' : pt === 'led_logo_stock' ? 'cyan' : 'indigo');
+  const allowedColors = ['amber', 'cyan', 'emerald', 'violet', 'rose', 'blue', 'indigo'];
+  const colorKey = allowedColors.includes(rawColor) ? rawColor : 'indigo';
+  const safeName = cleanName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return { colorKey, safeName };
+}
+
 function _renderHkDesktopCardHtml(req, preview, hasDesignPlaceholder, isEditing, dateStr, tkName, lastUpdated, badge) {
   let thumbHtml = '';
   if (preview) {
@@ -562,15 +577,25 @@ function _renderHkDesktopCardHtml(req, preview, hasDesignPlaceholder, isEditing,
 
   const displayTk = (tkName && String(tkName).trim() !== '-' && String(tkName).trim() !== 'Chưa nhận') ? tkName : 'Chưa có';
   const displayTime = lastUpdated || 'Chưa có';
+  const projectInfo = _getHkProjectInfo(req);
+  const tkCodeVal = req.tkCode || req.tk_code || '';
+  const desktopProjectBadgeHtml = projectInfo
+    ? ('<span class="hk-desktop-project-badge hk-project-badge--' + projectInfo.colorKey + '" title="' + projectInfo.safeName + '">' +
+        '<svg class="hk-project-badge-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>' +
+        '<span class="hk-project-badge-text">' + projectInfo.safeName + '</span>' +
+      '</span>')
+    : '';
 
   return '<div onclick="showRequestDetail(\'' + req.__backendId + '\')" class="hk-desktop-card" title="Bấm để xem chi tiết">' +
     thumbHtml +
     '<div class="hk-card-body">' +
       '<div class="hk-card-top-row">' +
-        '<div class="hk-outlet-name" title="' + (req.outletName || '') + '">' + (req.outletName || 'Chưa có tên') + '</div>' +
-        '<div class="hk-code-group">' +
+        '<div class="hk-card-title-stack">' +
+          '<div class="hk-outlet-name" title="' + (req.outletName || '') + '">' + (req.outletName || 'Chưa có tên') + '</div>' +
           '<span class="hk-outlet-code"><span class="hk-code-label">Outlet Code:</span>' + (req.outletCode || '---') + '</span>' +
-          ((req.tkCode || req.tk_code) ? ('<span class="hk-card-tk-code ml-2 font-semibold text-sky-500">Mã TK: ' + (req.tkCode || req.tk_code) + '</span>') : '') +
+        '</div>' +
+        '<div class="hk-code-group">' +
+          desktopProjectBadgeHtml +
           (req.type === 'warranty' ? '<span class="hk-warranty-tag">Bảo hành</span>' : '') +
         '</div>' +
       '</div>' +
@@ -584,6 +609,10 @@ function _renderHkDesktopCardHtml(req, preview, hasDesignPlaceholder, isEditing,
             '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>' +
             '<span class="truncate">' + displayTime + '</span>' +
           '</div>' +
+          (tkCodeVal ? ('<div class="hk-meta-item hk-meta-tk-code" title="Mã TK: ' + tkCodeVal + '">' +
+            '<svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 20l4-16m2 16l4-16M6 9h14M4 15h14"/></svg>' +
+            '<span class="truncate">Mã TK: ' + tkCodeVal + '</span>' +
+          '</div>') : '') +
         '</div>' +
         '<div class="hk-meta-col">' +
           '<div class="hk-meta-item ' + (displayTk === 'Chưa có' ? 'opacity-60' : '') + '" title="Người thiết kế: ' + displayTk + '">' +
@@ -1128,18 +1157,13 @@ function renderRequestList() {
 
     let thumbHtml;
     let fallbackIconHtml = `<svg class="w-6 h-6 mx-auto mb-1 text-gray-400" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>`;
-    const projectBadgeHtml = (() => {
-      const pt = String(req.projectType || req.project_type || '').trim().toLowerCase();
-      if (!pt || pt === 'signage' || pt === 'default') return '';
-      const rawName = String(req.projectName || req.project_name || '').trim()
-        || (pt === 'menu_wall' ? 'Dự án Menu Wall' : pt === 'led_logo_stock' ? 'Dự án LED Logo Stock' : pt);
-      const rawColor = String(req.projectColor || req.project_color || '').trim().toLowerCase()
-        || (pt === 'menu_wall' ? 'amber' : pt === 'led_logo_stock' ? 'cyan' : 'indigo');
-      const allowedColors = ['amber', 'cyan', 'emerald', 'violet', 'rose', 'blue', 'indigo'];
-      const colorKey = allowedColors.includes(rawColor) ? rawColor : 'indigo';
-      const safeName = rawName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-      return `<div class="hk-project-badge hk-project-badge--${colorKey}" title="${safeName}"><svg class="hk-project-badge-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg><span class="hk-project-badge-text">${safeName}</span></div>`;
-    })();
+    const projectInfo = _getHkProjectInfo(req);
+    const projectTopSlotGalleryHtml = projectInfo
+      ? `<div class="hk-project-top-slot hk-project-top-slot--active hk-project-badge--${projectInfo.colorKey}" title="${projectInfo.safeName}"><svg class="hk-project-badge-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg><span class="hk-project-badge-text">${projectInfo.safeName}</span></div>`
+      : `<div class="hk-project-top-slot hk-project-top-slot--empty" aria-hidden="true"></div>`;
+    const projectTopSlotListHtml = projectInfo
+      ? `<div class="hk-project-top-slot hk-project-top-slot--list hk-project-top-slot--active hk-project-badge--${projectInfo.colorKey}" title="${projectInfo.safeName}"><svg class="hk-project-badge-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg><span class="hk-project-badge-text">${projectInfo.safeName}</span></div>`
+      : `<div class="hk-project-top-slot hk-project-top-slot--list hk-project-top-slot--empty" aria-hidden="true"></div>`;
     
     // Check if gallery mode to determine thumb width/height
     if (currentMobileViewMode === 'gallery') {
@@ -1168,9 +1192,9 @@ function renderRequestList() {
 
        return `
         <div onclick="showRequestDetail('${req.__backendId}')" class="hk-list-card bg-gray-50 active:bg-gray-100 cursor-pointer flex flex-col shadow-sm border border-gray-100 overflow-hidden rounded-xl h-full">
+          ${projectTopSlotGalleryHtml}
           ${thumbHtml}
           <div class="px-2 pt-2 pb-1 flex-1 flex flex-col gap-[2px]">
-            ${projectBadgeHtml}
             <div class="hk-outlet-name line-clamp-2 leading-snug">${req.outletName}</div>
             <div class="hk-outlet-code text-[11px] font-medium truncate">${req.outletCode}</div>
             ${(req.tkCode || req.tk_code) ? `<div class="hk-card-tk-code text-[11px] font-semibold text-sky-600 dark:text-sky-400 truncate">Mã TK: ${req.tkCode || req.tk_code}</div>` : ''}
@@ -1226,10 +1250,10 @@ function renderRequestList() {
 
        return `
          <div onclick="showRequestDetail('${req.__backendId}')" class="hk-list-card bg-gray-50 rounded-xl p-3 active:bg-gray-100 cursor-pointer flex flex-col">
+           ${projectTopSlotListHtml}
            <div class="flex items-start gap-3">
              <div class="flex-shrink-0">${thumbHtml}</div>
              <div class="flex-1 min-w-0">
-               ${projectBadgeHtml}
                <div class="hk-outlet-name leading-tight mb-0.5">${req.outletName}</div>
                <div class="hk-outlet-code text-xs font-medium truncate mb-0.5">${req.outletCode}</div>
                ${(req.tkCode || req.tk_code) ? `<div class="hk-card-tk-code text-xs font-semibold text-sky-600 dark:text-sky-400 truncate mb-0.5">Mã TK: ${req.tkCode || req.tk_code}</div>` : ''}

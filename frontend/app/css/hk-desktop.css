@@ -1512,6 +1512,123 @@ html:not(.theme-dark):not([data-theme="dark"]) .hk-desktop-card:hover .hk-card-t
   gap: 8px !important;
 }
 
+.hk-card-title-stack {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
+.hk-desktop-project-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  max-width: 150px !important;
+  padding: 3px 9px !important;
+  border-radius: 9999px !important;
+  border-width: 1px !important;
+  border-style: solid !important;
+  font-family: 'Be Vietnam Pro', sans-serif !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+}
+
+.hk-desktop-project-badge .hk-project-badge-icon {
+  width: 12px !important;
+  height: 12px !important;
+  flex-shrink: 0 !important;
+}
+
+.hk-desktop-project-badge .hk-project-badge-text {
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.hk-desktop-project-badge.hk-project-badge--amber {
+  background-color: rgba(245, 158, 11, 0.18) !important;
+  border-color: rgba(251, 191, 36, 0.55) !important;
+  color: #fde68a !important;
+}
+.hk-desktop-project-badge.hk-project-badge--cyan {
+  background-color: rgba(6, 182, 212, 0.18) !important;
+  border-color: rgba(34, 211, 238, 0.55) !important;
+  color: #a5f3fc !important;
+}
+.hk-desktop-project-badge.hk-project-badge--emerald {
+  background-color: rgba(16, 185, 129, 0.18) !important;
+  border-color: rgba(52, 211, 153, 0.55) !important;
+  color: #a7f3d0 !important;
+}
+.hk-desktop-project-badge.hk-project-badge--violet {
+  background-color: rgba(139, 92, 246, 0.2) !important;
+  border-color: rgba(167, 139, 250, 0.55) !important;
+  color: #ddd6fe !important;
+}
+.hk-desktop-project-badge.hk-project-badge--rose {
+  background-color: rgba(244, 63, 94, 0.18) !important;
+  border-color: rgba(251, 113, 133, 0.55) !important;
+  color: #fecdd3 !important;
+}
+.hk-desktop-project-badge.hk-project-badge--blue {
+  background-color: rgba(59, 130, 246, 0.2) !important;
+  border-color: rgba(96, 165, 250, 0.55) !important;
+  color: #bfdbfe !important;
+}
+.hk-desktop-project-badge.hk-project-badge--indigo {
+  background-color: rgba(99, 102, 241, 0.2) !important;
+  border-color: rgba(129, 140, 248, 0.55) !important;
+  color: #c7d2fe !important;
+}
+
+html:not(.theme-dark):not([data-theme="dark"]) .hk-desktop-project-badge.hk-project-badge--amber {
+  background-color: #fef3c7 !important;
+  border-color: #f59e0b !important;
+  color: #92400e !important;
+}
+html:not(.theme-dark):not([data-theme="dark"]) .hk-desktop-project-badge.hk-project-badge--cyan {
+  background-color: #cffafe !important;
+  border-color: #06b6d4 !important;
+  color: #155e75 !important;
+}
+html:not(.theme-dark):not([data-theme="dark"]) .hk-desktop-project-badge.hk-project-badge--emerald {
+  background-color: #d1fae5 !important;
+  border-color: #10b981 !important;
+  color: #065f46 !important;
+}
+html:not(.theme-dark):not([data-theme="dark"]) .hk-desktop-project-badge.hk-project-badge--violet {
+  background-color: #ede9fe !important;
+  border-color: #8b5cf6 !important;
+  color: #5b21b6 !important;
+}
+html:not(.theme-dark):not([data-theme="dark"]) .hk-desktop-project-badge.hk-project-badge--rose {
+  background-color: #ffe4e6 !important;
+  border-color: #f43f5e !important;
+  color: #9f1239 !important;
+}
+html:not(.theme-dark):not([data-theme="dark"]) .hk-desktop-project-badge.hk-project-badge--blue {
+  background-color: #dbeafe !important;
+  border-color: #3b82f6 !important;
+  color: #1e40af !important;
+}
+html:not(.theme-dark):not([data-theme="dark"]) .hk-desktop-project-badge.hk-project-badge--indigo {
+  background-color: #e0e7ff !important;
+  border-color: #6366f1 !important;
+  color: #3730a3 !important;
+}
+
+.hk-meta-tk-code {
+  color: #38bdf8 !important;
+  font-weight: 700 !important;
+}
+
+html:not(.theme-dark):not([data-theme="dark"]) .hk-meta-tk-code {
+  color: #0284c7 !important;
+}
+
 .hk-outlet-name {
   font-size: 14px !important;
   font-weight: 800 !important;

@@ -1506,7 +1506,11 @@ app.get('/api/outlets/:code/lock-state', async (req, res) => {
         const code = req.params.code ? String(req.params.code).trim() : '';
         if (!code) return res.json({ ok: true, success: true, state: 'unlocked', reason: 'empty_code' });
         const isMenuWall = req.query.is_menu_wall === 'true' || req.query.is_menu_wall === '1';
-        const result = await checkOutletActiveState(pool, code, { isMenuWall });
+        const isLedLogoStock = req.query.is_led_logo_stock === 'true' || req.query.is_led_logo_stock === '1';
+        const projectType = req.query && req.query.project_type
+            ? String(req.query.project_type).trim().toLowerCase()
+            : (isLedLogoStock ? 'led_logo_stock' : (isMenuWall ? 'menu_wall' : 'signage'));
+        const result = await checkOutletActiveState(pool, code, { projectType, isMenuWall, isLedLogoStock });
         return res.json({ ok: true, success: true, ...result });
     } catch (err) {
         console.error('GET /api/outlets/:code/lock-state error:', err && err.message ? err.message : err);
@@ -5593,21 +5597,24 @@ app.post("/api/ks/requests", async (req, res) => {
 
         console.log(`[ks/create] Attempting request creation for outletCode="${outletCode}", isPlaceholder=${isPlaceholderOutlet}, allowDuplicate=${allowDuplicate}, backendId=${backendId}`);
 
-        // Outlet Exclusivity Check: BẮT BUỘC chặn tạo yêu cầu mới nếu outlet đang có yêu cầu/báo giá chưa ra đơn hàng (Zero-Trust)
+        // Outlet Exclusivity Check: BẮT BUỘC chặn tạo yêu cầu mới nếu outlet đang có yêu cầu/báo giá cùng dự án chưa ra đơn hàng (Zero-Trust)
+        const reqProjectType = String(b.project_type || b.projectType || (b.is_led_logo_stock ? 'led_logo_stock' : (b.is_menu_wall ? 'menu_wall' : 'signage'))).trim().toLowerCase() || 'signage';
         if (outletCode && !isPlaceholderOutlet) {
-            // 1. Check if an active survey request already exists for this outlet (loại trừ các request đã có báo giá ra đơn hàng HOẶC báo giá đã bị HỦY VĨNH VIỄN)
+            const legacyMenuWallExcludeReq = reqProjectType === 'signage'
+                ? `AND NOT (
+                       LOWER(COALESCE(r.content, '')) LIKE '%menu wall%'
+                       OR LOWER(COALESCE(r.content, '')) LIKE '%menuwall%'
+                   )`
+                : '';
+            // 1. Check if an active survey request already exists for this outlet trong CÙNG dự án (loại trừ đã ra đơn hoặc hủy vĩnh viễn)
             const [activeReqRows] = await pool.query(
                 `SELECT r.tk_code, r.status 
                  FROM requests r 
                  WHERE (r.outlet_id = ? OR r.outlet_id = ('OUT_' || ?) OR REGEXP_REPLACE(LOWER(r.outlet_id::text), '^out_', '') = LOWER(?))
                    AND (r.is_deleted = false OR r.is_deleted IS NULL)
                    AND r.status NOT IN ('cancelled', 'rejected', 'bao_huy')
-                   -- Luồng riêng Menu Wall & LED Logo Stock: Không chặn tạo yêu cầu khảo sát Signage thông thường
-                   AND COALESCE(r.project_type, 'signage') = 'signage'
-                   AND NOT (
-                       LOWER(COALESCE(r.content, '')) LIKE '%menu wall%'
-                       OR LOWER(COALESCE(r.content, '')) LIKE '%menuwall%'
-                   )
+                   AND COALESCE(NULLIF(TRIM(LOWER(r.project_type)), ''), 'signage') = ?
+                   ${legacyMenuWallExcludeReq}
                    AND NOT EXISTS (
                        SELECT 1 FROM quotations q
                        JOIN order_quotes oq ON oq.quotation_code = q.quote_code
@@ -5632,10 +5639,10 @@ app.post("/api/ks/requests", async (req, res) => {
                          )
                    )
                  LIMIT 1`,
-                [outletCode, outletCode, outletCode]
+                [outletCode, outletCode, outletCode, reqProjectType]
             );
             if (activeReqRows && activeReqRows.length > 0) {
-                console.warn(`[ks/create 409] Outlet ${outletCode} has active request ${activeReqRows[0].tk_code}`);
+                console.warn(`[ks/create 409] Outlet ${outletCode} has active request ${activeReqRows[0].tk_code} in project ${reqProjectType}`);
                 return res.status(409).json({
                     ok: false,
                     error: 'outlet_in_progress',
@@ -5644,18 +5651,8 @@ app.post("/api/ks/requests", async (req, res) => {
                 });
             }
 
-            // 2. Check if an active quotation already exists for this outlet (loại trừ các báo giá đã ra đơn hàng hoặc hoàn tất HOẶC đã hủy vĩnh viễn)
-            const [activeQuoteRows] = await pool.query(
-                `SELECT q.quote_code, q.tk_code, q.request_tk_code 
-                 FROM quotations q
-                 WHERE (q.outlet_id = ? OR q.outlet_id = ('OUT_' || ?) OR REGEXP_REPLACE(LOWER(q.outlet_id::text), '^out_', '') = LOWER(?)) 
-                   AND (q.is_exported = 0 OR q.is_exported IS NULL)
-                   AND (q.is_deleted = false OR q.is_deleted IS NULL)
-                   AND (q.status IS NULL OR q.status NOT IN ('cancelled', 'rejected', 'bao_huy', 'completed', 'done'))
-                   AND (q.spo_status IS NULL OR q.spo_status NOT IN ('Sales Admin Finish', 'Sign Maker Installed Signage'))
-                   -- Luồng riêng Menu Wall & LED Logo Stock: Không chặn tạo yêu cầu khảo sát Signage thông thường
-                   AND COALESCE(q.project_type, 'signage') = 'signage'
-                   AND NOT EXISTS (
+            const legacyMenuWallExcludeQuote = reqProjectType === 'signage'
+                ? `AND NOT EXISTS (
                        SELECT 1 FROM quotation_items qi 
                        WHERE qi.quotation_code = q.quote_code 
                          AND (
@@ -5673,7 +5670,20 @@ app.post("/api/ks/requests", async (req, res) => {
                              LOWER(COALESCE(r_mw.content, '')) LIKE '%menu wall%'
                              OR LOWER(COALESCE(r_mw.content, '')) LIKE '%menuwall%'
                          )
-                   )
+                   )`
+                : '';
+
+            // 2. Check if an active quotation already exists for this outlet trong CÙNG dự án (loại trừ đã ra đơn, hoàn tất hoặc hủy vĩnh viễn)
+            const [activeQuoteRows] = await pool.query(
+                `SELECT q.quote_code, q.tk_code, q.request_tk_code 
+                 FROM quotations q
+                 WHERE (q.outlet_id = ? OR q.outlet_id = ('OUT_' || ?) OR REGEXP_REPLACE(LOWER(q.outlet_id::text), '^out_', '') = LOWER(?)) 
+                   AND (q.is_exported = 0 OR q.is_exported IS NULL)
+                   AND (q.is_deleted = false OR q.is_deleted IS NULL)
+                   AND (q.status IS NULL OR q.status NOT IN ('cancelled', 'rejected', 'bao_huy', 'completed', 'done'))
+                   AND (q.spo_status IS NULL OR q.spo_status NOT IN ('Sales Admin Finish', 'Sign Maker Installed Signage'))
+                   AND COALESCE(NULLIF(TRIM(LOWER(q.project_type)), ''), 'signage') = ?
+                   ${legacyMenuWallExcludeQuote}
                    AND NOT EXISTS (
                        SELECT 1 FROM order_quotes oq 
                        JOIN orders ord ON ord.id = oq.order_id AND (ord.is_deleted = false OR ord.is_deleted IS NULL)
@@ -5692,7 +5702,7 @@ app.post("/api/ks/requests", async (req, res) => {
                        )
                    )
                  LIMIT 1`,
-                [outletCode, outletCode, outletCode]
+                [outletCode, outletCode, outletCode, reqProjectType]
             );
             if (activeQuoteRows && activeQuoteRows.length > 0) {
                 const aq = activeQuoteRows[0];

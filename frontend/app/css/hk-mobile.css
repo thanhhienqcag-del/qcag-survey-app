@@ -1669,23 +1669,52 @@ html[data-theme='light'] .hk-delete-pending-badge {
   color: #f1f5f9;
 }
 
-/* Project badge trên thẻ Mobile Heineken (chỉ hiện với dự án khác Signage mặc định) */
-.hk-project-badge {
-  display: inline-flex;
+/* Project top badge cố định phía trên ảnh MQ trên thẻ Mobile Heineken */
+.hk-project-top-slot {
+  display: flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
-  max-width: 100%;
-  width: fit-content;
-  padding: 2px 7px;
-  margin-bottom: 3px;
-  border-radius: 6px;
-  font-family: 'Be Vietnam Pro', sans-serif;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: 0.01em;
-  border: 1px solid transparent;
+  width: 100%;
+  height: 22px;
+  min-height: 22px;
+  padding: 0 8px;
+  margin-bottom: 8px;
+  border-radius: 9999px;
   box-sizing: border-box;
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  flex-shrink: 0;
+}
+.hk-project-top-slot--empty {
+  background-color: transparent !important;
+  border: 1px solid transparent !important;
+}
+.hk-project-top-slot--active {
+  border-width: 1px;
+  border-style: solid;
+}
+.hk-project-top-slot--list {
+  justify-content: flex-start;
+  width: fit-content;
+  max-width: 100%;
+  height: 20px;
+  min-height: 20px;
+  margin-bottom: 8px;
+  border-radius: 9999px;
+}
+.hk-project-top-slot--list.hk-project-top-slot--active {
+  border-width: 1px;
+  border-style: solid;
+}
+.hk-project-top-slot--list.hk-project-top-slot--empty {
+  height: 6px;
+  min-height: 6px;
+  margin-bottom: 2px;
+  padding: 0;
 }
 .hk-project-badge-icon {
   width: 11px;
