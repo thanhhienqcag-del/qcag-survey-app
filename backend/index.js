@@ -3408,6 +3408,12 @@ function ksRowToApp(row, lightweight = false) {
         totalAmount: Number(row.total_amount || 0),
         orderNumber: row.order_number || '',
         productionApprovalStatus: row.production_approval_status || '',
+        projectType: row.project_type || 'signage',
+        project_type: row.project_type || 'signage',
+        projectName: row.project_name || '',
+        project_name: row.project_name || '',
+        projectColor: row.project_color || '',
+        project_color: row.project_color || '',
     };
 }
 
@@ -3606,7 +3612,10 @@ const KS_REQUESTS_SELECT_SQL = `
       COALESCE(q_lat.spo_status, '') AS spo_status,
       COALESCE(q_lat.spo_number, '') AS spo_number,
       COALESCE(q_lat.order_number, '') AS order_number,
-      COALESCE(q_lat.production_approval_status, '') AS production_approval_status
+      COALESCE(q_lat.production_approval_status, '') AS production_approval_status,
+      COALESCE(NULLIF(TRIM(r.project_type), ''), 'signage') AS project_type,
+      COALESCE(proj.name, '') AS project_name,
+      COALESCE(proj.color, '') AS project_color
     FROM (
         SELECT r_sub.*,
                COALESCE(o_sub.code, '') AS outlet_code,
@@ -3623,6 +3632,7 @@ const KS_REQUESTS_SELECT_SQL = `
         WHERE COALESCE(r_sub.is_deleted, false) = false
     ) r
     LEFT JOIN outlets o ON r.outlet_id = o.id
+    LEFT JOIN projects proj ON proj.code = COALESCE(NULLIF(TRIM(r.project_type), ''), 'signage')
     LEFT JOIN users u ON r.requester_id = u.id
     LEFT JOIN design_tasks dt ON dt.tk_code = r.tk_code
     LEFT JOIN users u_des ON u_des.id = dt.designer_id OR u_des.username = dt.designer_id OR u_des.phone = dt.designer_id
@@ -3845,9 +3855,13 @@ const KS_REQUESTS_LITE_SQL = `
       COALESCE(q_lat.spo_status, '') AS spo_status,
       COALESCE(q_lat.spo_number, '') AS spo_number,
       COALESCE(q_lat.order_number, '') AS order_number,
-      COALESCE(q_lat.production_approval_status, '') AS production_approval_status
+      COALESCE(q_lat.production_approval_status, '') AS production_approval_status,
+      COALESCE(NULLIF(TRIM(r.project_type), ''), 'signage') AS project_type,
+      COALESCE(proj.name, '') AS project_name,
+      COALESCE(proj.color, '') AS project_color
     FROM requests r
     LEFT JOIN outlets o ON r.outlet_id = o.id
+    LEFT JOIN projects proj ON proj.code = COALESCE(NULLIF(TRIM(r.project_type), ''), 'signage')
     LEFT JOIN users u ON r.requester_id = u.id
     LEFT JOIN design_tasks dt ON dt.tk_code = r.tk_code
     LEFT JOIN users u_des ON u_des.id = dt.designer_id OR u_des.username = dt.designer_id OR u_des.phone = dt.designer_id

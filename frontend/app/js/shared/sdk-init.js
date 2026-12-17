@@ -39,6 +39,9 @@ function saveAllRequestsToStorage() {
           saleCode: r.saleCode || (r.requester && r.requester.saleCode) || '',
           designImages: r.designImages,
           acceptanceImages: r.acceptanceImages,
+          projectType: r.projectType || r.project_type || 'signage',
+          projectName: r.projectName || r.project_name || '',
+          projectColor: r.projectColor || r.project_color || '',
           createdAt: r.createdAt,
           updatedAt: r.updatedAt
         });

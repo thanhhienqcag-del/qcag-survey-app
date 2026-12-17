@@ -1669,6 +1669,71 @@ html[data-theme='light'] .hk-delete-pending-badge {
   color: #f1f5f9;
 }
 
+/* Project badge trên thẻ Mobile Heineken (chỉ hiện với dự án khác Signage mặc định) */
+.hk-project-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  width: fit-content;
+  padding: 2px 7px;
+  margin-bottom: 3px;
+  border-radius: 6px;
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  border: 1px solid transparent;
+  box-sizing: border-box;
+}
+.hk-project-badge-icon {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+.hk-project-badge-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Dark mode variants */
+.hk-project-badge--amber {
+  background-color: rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+}
+.hk-project-badge--cyan {
+  background-color: rgba(6, 182, 212, 0.18);
+  border-color: rgba(34, 211, 238, 0.55);
+  color: #a5f3fc;
+}
+.hk-project-badge--emerald {
+  background-color: rgba(16, 185, 129, 0.18);
+  border-color: rgba(52, 211, 153, 0.55);
+  color: #a7f3d0;
+}
+.hk-project-badge--violet {
+  background-color: rgba(139, 92, 246, 0.2);
+  border-color: rgba(167, 139, 250, 0.55);
+  color: #ddd6fe;
+}
+.hk-project-badge--rose {
+  background-color: rgba(244, 63, 94, 0.18);
+  border-color: rgba(251, 113, 133, 0.55);
+  color: #fecdd3;
+}
+.hk-project-badge--blue {
+  background-color: rgba(59, 130, 246, 0.2);
+  border-color: rgba(96, 165, 250, 0.55);
+  color: #bfdbfe;
+}
+.hk-project-badge--indigo {
+  background-color: rgba(99, 102, 241, 0.2);
+  border-color: rgba(129, 140, 248, 0.55);
+  color: #c7d2fe;
+}
+
 /* Text phụ trên Card */
 .hk-outlet-code {
   color: #94a3b8;
@@ -1804,6 +1869,50 @@ html[data-theme='light'] .hk-card-thumb .hk-card-thumb-text,
 html[data-theme='light'] .hk-outlet-name,
 [data-theme='light'] .hk-outlet-name {
   color: #0f172a !important;        /* Slate-900 siêu đậm, rõ ràng */
+}
+
+/* Light mode project badges (Contrast Lock, không dùng glow) */
+html[data-theme='light'] .hk-project-badge--amber,
+[data-theme='light'] .hk-project-badge--amber {
+  background-color: #fef3c7 !important;
+  border-color: #f59e0b !important;
+  color: #92400e !important;
+}
+html[data-theme='light'] .hk-project-badge--cyan,
+[data-theme='light'] .hk-project-badge--cyan {
+  background-color: #cffafe !important;
+  border-color: #06b6d4 !important;
+  color: #155e75 !important;
+}
+html[data-theme='light'] .hk-project-badge--emerald,
+[data-theme='light'] .hk-project-badge--emerald {
+  background-color: #d1fae5 !important;
+  border-color: #10b981 !important;
+  color: #065f46 !important;
+}
+html[data-theme='light'] .hk-project-badge--violet,
+[data-theme='light'] .hk-project-badge--violet {
+  background-color: #ede9fe !important;
+  border-color: #8b5cf6 !important;
+  color: #5b21b6 !important;
+}
+html[data-theme='light'] .hk-project-badge--rose,
+[data-theme='light'] .hk-project-badge--rose {
+  background-color: #ffe4e6 !important;
+  border-color: #f43f5e !important;
+  color: #9f1239 !important;
+}
+html[data-theme='light'] .hk-project-badge--blue,
+[data-theme='light'] .hk-project-badge--blue {
+  background-color: #dbeafe !important;
+  border-color: #3b82f6 !important;
+  color: #1e40af !important;
+}
+html[data-theme='light'] .hk-project-badge--indigo,
+[data-theme='light'] .hk-project-badge--indigo {
+  background-color: #e0e7ff !important;
+  border-color: #6366f1 !important;
+  color: #3730a3 !important;
 }
 
 html[data-theme='light'] .hk-outlet-code,
