@@ -7125,6 +7125,9 @@ async function qcagDesktopMarkWarrantyResult(outOfScope) {
   const updated = {
     ...currentDetailRequest,
     status: 'done',
+    subStatus: null,
+    sub_status: null,
+    _isExplicitStatusConfirm: true,
     processedAt: now,
     updatedAt: now,
     warrantyOutOfScope: !!outOfScope,

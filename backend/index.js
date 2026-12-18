@@ -1214,6 +1214,7 @@ async function checkOutletActiveState(conn, inOutletCode, opts = {}) {
             OR REGEXP_REPLACE(LOWER(TRIM(r.outlet_id::text)), '^out_', '') = ?
         )
         AND (r.is_deleted = false OR r.is_deleted IS NULL)
+        AND LOWER(COALESCE(r.type, 'new')) != 'warranty'
         AND (r.status IS NULL OR r.status NOT IN ('cancelled', 'bao_huy', 'rejected'))
 
         UNION ALL
@@ -5612,6 +5613,7 @@ app.post("/api/ks/requests", async (req, res) => {
                  FROM requests r 
                  WHERE (r.outlet_id = ? OR r.outlet_id = ('OUT_' || ?) OR REGEXP_REPLACE(LOWER(r.outlet_id::text), '^out_', '') = LOWER(?))
                    AND (r.is_deleted = false OR r.is_deleted IS NULL)
+                   AND LOWER(COALESCE(r.type, 'new')) != 'warranty'
                    AND r.status NOT IN ('cancelled', 'rejected', 'bao_huy')
                    AND COALESCE(NULLIF(TRIM(LOWER(r.project_type)), ''), 'signage') = ?
                    ${legacyMenuWallExcludeReq}
@@ -6951,10 +6953,11 @@ app.patch('/api/ks/requests/:id', async (req, res) => {
             }
         }
 
-        // Tự động bảo vệ Zero-Trust cho luồng chỉnh sửa MQ:
-        // Chỉ tạo note edit-resolved khi user chủ động bấm nút Hoàn thành / Đã chỉnh sửa (_isExplicitStatusConfirm === true)
+        // Tự động bảo vệ Zero-Trust cho luồng chỉnh sửa MQ & Xác nhận bảo hành xong:
+        // Tạo note edit-resolved & xóa pending_edit khi user chủ động bấm Hoàn thành / Đã chỉnh sửa / Đã bảo hành xong
+        const isReqWarranty = String(currentReq.type || b.type || '').toLowerCase() === 'warranty';
         const isConfirmingEdit = Boolean(
-            b._isExplicitStatusConfirm === true
+            b._isExplicitStatusConfirm === true || (isReqWarranty && b.status === 'done')
         );
         if (isConfirmingEdit) {
             try {
@@ -6994,15 +6997,14 @@ app.patch('/api/ks/requests/:id', async (req, res) => {
                     UPDATE requests 
                     SET editing_requested_at = NULL,
                         sub_status = CASE WHEN sub_status IN ('pending_edit', 'pending-edit', 'edit_requested', 'request-edit') THEN NULL ELSE sub_status END,
+                        status = CASE WHEN LOWER(COALESCE(type, '')) = 'warranty' AND ? = 'done' THEN 'done' ELSE status END,
                         updated_at = NOW() 
                     WHERE tk_code = ? OR id = ?
-                `, [tkCode, currentReq.id]).catch(() => {});
+                `, [String(b.status || ''), tkCode, currentReq.id]).catch(() => {});
             } catch (autoResErr) {
                 console.warn('[ks/update] auto edit-resolved check warning:', autoResErr && autoResErr.message);
             }
         }
-
-        const isReqWarranty = String(currentReq.type || b.type || '').toLowerCase() === 'warranty';
 
         if (!isReqWarranty && (b.status === 'done' || isConfirmingEdit || b.quotePendingRevision === true)) {
             try {
