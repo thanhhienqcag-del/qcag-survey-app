@@ -1473,9 +1473,7 @@ async function submitNewRequest() {
     locationSource: (document.getElementById('locationSource') || {}).value || 'manual',
     phone: document.getElementById('phone').value.trim(),
     items: JSON.stringify(currentRequestItems),
-    content: isOldContent
-      ? ((document.getElementById('signContent') && document.getElementById('signContent').value.trim()) || (window._lastOutletOldContent || '') || content || '')
-      : content,
+    content: isOldContent ? '' : content,
     oldContent: isOldContent,
     oldContentExtra: isOldContent ? (document.getElementById('oldContentExtra')||{value:''}).value.trim() : '',
     statusImages: JSON.stringify(_compressedStatusDataUrls),  // ← Images included directly
